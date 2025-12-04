@@ -14,39 +14,27 @@ export function MethodCombination({ methods }: MethodCombinationProps) {
   const combinationResources = [
     {
       title: "How to Choose the Right UX Methods",
-      source: "Looppanel",
-      url: "https://www.looppanel.com/blog/how-to-choose-the-right-ux-methods-a-guide",
-      description: "Comprehensive guide on selecting and combining research methods",
+      source: "Maze",
+      url: "https://maze.co/blog/ux-research-methods/",
+      description: "Overview of qualitative and quantitative combos for lean teams",
     },
     {
-      title: "Mixed Methods in User Research",
-      source: "Dovetail",
-      url: "https://dovetail.com/blog/mixed-methods-research",
-      description: "Better together: combining qualitative and quantitative approaches",
+      title: "Mixed-Methods Research Playbook",
+      source: "Qualtrics XM Institute",
+      url: "https://www.qualtrics.com/ux-research/mixed-methods-research/",
+      description: "Step-by-step plan for pairing surveys with interviews",
     },
     {
-      title: "UX Research Methods Guide",
-      source: "User Interviews",
-      url: "https://www.userinterviews.com/ux-research-field-guide-module/user-research-methods",
-      description: "Complete field guide to user research methodologies",
-    },
-    {
-      title: "When to Use Which Research Methods",
+      title: "UX Mapping Methods Study Guide",
       source: "Nielsen Norman Group",
-      url: "https://www.nngroup.com/articles/which-ux-research-methods/",
-      description: "Framework for selecting appropriate research methods",
+      url: "https://www.nngroup.com/articles/ux-mapping-methods-study-guide/",
+      description: "Best practices for sequencing journeys, blueprints, and validation",
     },
     {
-      title: "Design Thinking Methods",
-      source: "IDEO",
-      url: "https://www.designkit.org/methods",
-      description: "Human-centered design research techniques from IDEO",
-    },
-    {
-      title: "Triangulating Research Data",
-      source: "Dovetail",
-      url: "https://dovetail.com/blog/triangulate-data",
-      description: "How to combine multiple research methods for robust insights",
+      title: "Continuous Discovery Habits",
+      source: "Google Design",
+      url: "https://design.google/library/continuous-discovery-habits/",
+      description: "How to keep interviews, surveys, and analytics in sync every sprint",
     },
   ]
 
