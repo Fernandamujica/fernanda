@@ -6,30 +6,30 @@ export interface MethodCategory {
 
 export const methodCategories: MethodCategory[] = [
   {
-    name: "Qualitative",
+    name: "Qualitative/Discovery",
     methods: [
       "In-Depth User Interviews",
-      "Focus Group",
+      "Focus Group Sprint",
       "Breakfast with Customers",
-      "Community (Research Panel)",
+      "Community Research Panel",
       "Diary Studies",
     ],
-    description: "Deep understanding of user motivations, behaviors, and contexts",
+    description: "Exploratory techniques to understand motivations, context, and emerging opportunities.",
   },
   {
     name: "Satisfaction",
     methods: ["NPS (Net Promoter Score)", "CSAT (Customer Satisfaction Score)", "CES (Customer Effort Score)"],
-    description: "Measure user satisfaction and loyalty",
+    description: "Standardized measures to track sentiment, loyalty, and customer effort.",
   },
   {
     name: "Usability",
-    methods: ["SUS (System Usability Scale)", "CES (Customer Effort Score)", "Usability Testing"],
-    description: "Evaluate ease of use and user experience quality",
+    methods: ["SUS (System Usability Scale)", "CES (Customer Effort Score)", "Custom Usability Note"],
+    description: "Lightweight assessments to understand ease of use across journeys and flows.",
   },
   {
     name: "PMF/Value",
-    methods: ["Sean Ellis Test (PMF Survey)", "SEQ (Single Ease Question)", "Value Proposition Testing"],
-    description: "Validate product-market fit and value proposition",
+    methods: ["Sean Ellis Test (PMF Survey)", "SEQ (Single Ease Question)", "Custom Utility Question"],
+    description: "Signals that validate product-market fit, value perception, and utility.",
   },
 ]
 

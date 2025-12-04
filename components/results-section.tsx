@@ -1,10 +1,10 @@
 "use client"
 
+import { useState, useMemo } from "react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { useState, useMemo } from "react"
 import {
   RefreshCw,
   Lightbulb,
@@ -21,6 +21,9 @@ import {
 } from "lucide-react"
 import type { ResearchMethod } from "@/lib/recommendation-engine"
 import { getRecommendations } from "@/lib/recommendation-engine"
+import { MethodCombination } from "@/components/method-combination"
+import { aiOptimizations } from "@/lib/ai-optimization"
+import { questions } from "@/lib/questions-data"
 import {
   Document,
   Packer,
@@ -68,10 +71,15 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
     const selected = recommendations.methods.filter((_, index) => selectedMethods.has(index))
 
     const totalCost = selected.reduce(
-      (acc, method) => ({
-        min: acc.min + method.estimatedCost.min,
-        max: acc.max + method.estimatedCost.max,
-      }),
+      (acc, method) => {
+        if (method.isInternal) {
+          return acc
+        }
+        return {
+          min: acc.min + method.estimatedCost.min,
+          max: acc.max + method.estimatedCost.max,
+        }
+      },
       { min: 0, max: 0 },
     )
 
@@ -139,9 +147,11 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
     // Calculate total cost excluding internal tools
     const totalCost = selected.reduce(
       (acc, method) => {
-        // Check if method uses only internal tools
-        const hasExternalCosts = method.estimatedCost.min > 0 || method.estimatedCost.max > 0
+        if (method.isInternal) {
+          return acc
+        }
 
+        const hasExternalCosts = method.estimatedCost.min > 0 || method.estimatedCost.max > 0
         return {
           min: acc.min + (hasExternalCosts ? method.estimatedCost.min : 0),
           max: acc.max + (hasExternalCosts ? method.estimatedCost.max : 0),
@@ -218,33 +228,32 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
 
   const sources = [
     { name: "Nielsen Norman Group", url: "https://www.nngroup.com/articles/which-ux-research-methods/" },
-    { name: "IDEO Design Kit", url: "https://www.designkit.org/methods" },
-    { name: "User Interviews Blog", url: "https://www.userinterviews.com/blog" },
-    { name: "Dovetail Research Hub", url: "https://dovetail.com/research/" },
+    { name: "Maze Blog", url: "https://maze.co/blog/" },
+    { name: "Qualtrics XM Institute", url: "https://www.qualtrics.com/experience-management/" },
+    { name: "Google Design", url: "https://design.google/library/" },
     { name: "UX Collective", url: "https://uxdesign.cc/" },
-    { name: "Looppanel UX Methods Guide", url: "https://www.looppanel.com/blog" },
   ]
 
   const combinationResources = [
     {
-      title: "How to Choose the Right UX Methods",
-      source: "Looppanel",
-      url: "https://www.looppanel.com/blog/how-to-choose-the-right-ux-methods-a-guide",
+      title: "Run UX Research in Parallel",
+      source: "Maze",
+      url: "https://maze.co/blog/run-ux-research-in-parallel/",
     },
     {
-      title: "Mixed Methods in User Research",
-      source: "Dovetail",
-      url: "https://dovetail.com/blog/mixed-methods-research",
-    },
-    {
-      title: "UX Research Methods Guide",
-      source: "User Interviews",
-      url: "https://www.userinterviews.com/ux-research-field-guide-module/user-research-methods",
+      title: "UX Research Methods & Best Practices",
+      source: "Qualtrics XM Institute",
+      url: "https://www.qualtrics.com/experience-management/research/methods/",
     },
     {
       title: "When to Use Which Research Methods",
       source: "Nielsen Norman Group",
       url: "https://www.nngroup.com/articles/which-ux-research-methods/",
+    },
+    {
+      title: "How Google Runs Research Sprints",
+      source: "Google Design",
+      url: "https://design.google/library/research-sprints/",
     },
   ]
 
@@ -397,7 +406,7 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
             ...selectedMethodsList.slice(0, 2).map(
               (method) =>
                 new Paragraph({
-                  text: `• ${method.why}`,
+                  text: `• ${method.whenToUse}`,
                   bullet: { level: 0 },
                 }),
             ),
@@ -455,7 +464,7 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
                         }),
                         new TableCell({
                           children: [
-                            new Paragraph(`1. ${method.why}`),
+                            new Paragraph(`1. ${method.whenToUse}`),
                             new Paragraph("2. [Add specific research question]"),
                           ],
                         }),
@@ -978,15 +987,18 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
   const parallelMethods = recommendations.methods.filter((m) => m.canRunInParallel)
   const sequentialMethods = recommendations.methods.filter((m) => !m.canRunInParallel)
 
-  const selectedMethodsData = useMemo(() => {
-    return recommendations.methods
-      .map((method, originalIndex) => ({ method, originalIndex }))
-      .filter(({ originalIndex }) => selectedMethods.has(originalIndex))
-      .map(({ method }) => method)
-  }, [recommendations.methods, selectedMethods])
+  const selectedMethodEntries = useMemo(
+    () =>
+      recommendations.methods
+        .map((method, originalIndex) => ({ method, originalIndex }))
+        .filter(({ originalIndex }) => selectedMethods.has(originalIndex)),
+    [recommendations.methods, selectedMethods],
+  )
+
+  const selectedMethodsList = selectedMethodEntries.map(({ method }) => method)
 
   // Get the selected methods data for vendor contacts
-  const selectedMethodsDataForVendors = recommendations.methods.filter((_, index) => selectedMethods.has(index))
+  const selectedMethodsDataForVendors = selectedMethodEntries.map(({ method }) => method)
 
   return (
     <div className="min-h-screen bg-background">
@@ -1078,80 +1090,6 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
           </Card>
         </div>
 
-        {/* Timeline Optimization Card - Only show if timeline > 30 days */}
-        {showTimelineOptimization && (
-          <Card className="p-6 mb-12 bg-gradient-to-br from-emerald-500/5 to-transparent border-2 border-emerald-500/30">
-            <div className="flex items-center gap-3 mb-4">
-              <Clock className="h-6 w-6 text-emerald-600" />
-              <h3 className="text-2xl font-bold text-card-foreground">Timeline Optimization</h3>
-            </div>
-            <p className="text-muted-foreground mb-6">
-              Some research methods can run in parallel, potentially reducing your total timeline
-            </p>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="p-4 bg-card rounded-lg border border-border">
-                <p className="text-sm text-muted-foreground mb-1">Sequential Timeline</p>
-                <p className="text-2xl font-bold text-foreground">{totals.totalDays} days</p>
-                <p className="text-xs text-muted-foreground mt-1">Running methods one after another</p>
-              </div>
-              <div className="p-4 bg-emerald-500/10 rounded-lg border-2 border-emerald-500/30">
-                <p className="text-sm text-emerald-700 dark:text-emerald-400 mb-1">Optimized Timeline</p>
-                <p className="text-2xl font-bold text-emerald-600">{optimizedTimeline.optimized} days</p>
-                <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">With parallel methods</p>
-              </div>
-              <div className="p-4 bg-gradient-to-br from-green-500/10 to-transparent rounded-lg border-2 border-green-500/30">
-                <p className="text-sm text-green-700 dark:text-green-400 mb-1">Time Saved</p>
-                <p className="text-2xl font-bold text-green-600">
-                  {optimizedTimeline.savings} days ({Math.round((optimizedTimeline.savings / totals.totalDays) * 100)}%)
-                </p>
-                <p className="text-xs text-green-600 dark:text-green-400 mt-1">Potential time reduction</p>
-              </div>
-            </div>
-
-            {/* Parallelization Strategy */}
-            <Card className="p-8 mt-6 bg-gradient-to-br from-emerald-500/5 to-transparent border-2 border-emerald-500/20">
-              <div className="flex items-center gap-3 mb-6">
-                <Zap className="h-6 w-6 text-emerald-500" />
-                <h2 className="text-2xl font-bold">Parallelization Strategy</h2>
-              </div>
-              <p className="text-muted-foreground mb-6">
-                We've analyzed your selected research methods to identify which can run simultaneously and which need to
-                be sequential:
-              </p>
-              <h4 className="font-semibold mb-3 text-foreground">Parallelization Strategy:</h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <p className="text-sm font-medium text-emerald-600 mb-2 flex items-center gap-2">
-                    <span className="text-lg">⚡</span> Can Run in Parallel:
-                  </p>
-                  <ul className="text-sm text-muted-foreground space-y-1">
-                    {optimizedTimeline.parallelMethods.map((name, i) => (
-                      <li key={i} className="flex items-center gap-2">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        {name}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-amber-600 mb-2 flex items-center gap-2">
-                    <span className="text-lg">🔄</span> Must Run Sequentially:
-                  </p>
-                  <ul className="text-sm text-muted-foreground space-y-1">
-                    {optimizedTimeline.sequentialMethods.map((name, i) => (
-                      <li key={i} className="flex items-center gap-2">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                        {name}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            </Card>
-          </Card>
-        )}
-
         {/* Download Research Plan Button */}
         <div className="flex justify-center mb-8">
           <Button onClick={downloadResearchPlan} size="lg" className="gap-2">
@@ -1159,95 +1097,6 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
             Download Research Plan Template
           </Button>
         </div>
-
-        {/* Quick Navigation */}
-        <Card className="p-6 mb-8 bg-gradient-to-br from-blue-50 to-transparent dark:from-blue-950/20">
-          <h3 className="text-lg font-semibold mb-4 text-card-foreground">Quick Navigation</h3>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const section = document.getElementById("recommended-methods")
-                if (section) section.scrollIntoView({ behavior: "smooth", block: "start" })
-              }}
-              className="text-xs"
-            >
-              Recommended Research Methods
-            </Button>
-            {selectedMethodsData.map((method, index) => (
-              <Button
-                key={index}
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  const element = document.getElementById(`method-${index}`)
-                  element?.scrollIntoView({ behavior: "smooth", block: "start" })
-                }}
-                className="bg-purple-50 hover:bg-purple-100 text-purple-700 border-purple-200"
-              >
-                {method.name}
-              </Button>
-            ))}
-            {selectedMethodsData.some((m) => m.vendors && m.vendors !== "N/A") && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  const element = document.getElementById("umbrella-contracts")
-                  element?.scrollIntoView({ behavior: "smooth", block: "start" })
-                }}
-                className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
-              >
-                Umbrella Contracts
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const element = document.getElementById("ai-resources")
-                element?.scrollIntoView({ behavior: "smooth", block: "start" })
-              }}
-              className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
-            >
-              AI Resources
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const element = document.getElementById("tutorials-materials")
-                element?.scrollIntoView({ behavior: "smooth", block: "start" })
-              }}
-              className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
-            >
-              Tutorials and Materials
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const element = document.getElementById("explaining-team") // Corrected ID
-                element?.scrollIntoView({ behavior: "smooth", block: "start" })
-              }}
-              className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
-            >
-              Explaining to Your Team
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const element = document.getElementById("resources-reading")
-                element?.scrollIntoView({ behavior: "smooth", block: "start" })
-              }}
-              className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
-            >
-              Resources & Further Reading
-            </Button>
-          </div>
-        </Card>
 
         {/* Recommended Research Methods */}
         <div className="space-y-8" id="recommended-methods">
@@ -1266,6 +1115,75 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
             )
           })}
         </div>
+
+        <section id="parallelization" className="space-y-6 mt-12">
+          {showTimelineOptimization && (
+            <Card className="p-6 bg-gradient-to-br from-emerald-500/5 to-transparent border-2 border-emerald-500/30">
+              <div className="flex items-center gap-3 mb-4">
+                <Clock className="h-6 w-6 text-emerald-600" />
+                <h3 className="text-2xl font-bold text-card-foreground">Parallelization Strategy</h3>
+              </div>
+              <p className="text-muted-foreground mb-6">
+                Some research methods can run in parallel, which can compress your total timeline when you need to move fast.
+              </p>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div className="p-4 bg-card rounded-lg border border-border">
+                  <p className="text-sm text-muted-foreground mb-1">Sequential Timeline</p>
+                  <p className="text-2xl font-bold text-foreground">{totals.totalDays} days</p>
+                  <p className="text-xs text-muted-foreground mt-1">Running methods one after another</p>
+                </div>
+                <div className="p-4 bg-emerald-500/10 rounded-lg border-2 border-emerald-500/30">
+                  <p className="text-sm text-emerald-700 dark:text-emerald-400 mb-1">Optimized Timeline</p>
+                  <p className="text-2xl font-bold text-emerald-600">{optimizedTimeline.optimized} days</p>
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">With parallel methods</p>
+                </div>
+                <div className="p-4 bg-gradient-to-br from-green-500/10 to-transparent rounded-lg border-2 border-green-500/30">
+                  <p className="text-sm text-green-700 dark:text-green-400 mb-1">Time Saved</p>
+                  <p className="text-2xl font-bold text-green-600">
+                    {optimizedTimeline.savings} days ({Math.round((optimizedTimeline.savings / Math.max(totals.totalDays, 1)) * 100)}%)
+                  </p>
+                  <p className="text-xs text-green-600 dark:text-green-400 mt-1">Potential reduction</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6">
+                <div>
+                  <p className="text-sm font-medium text-emerald-600 mb-2 flex items-center gap-2">
+                    <span className="text-lg">⚡</span> Can Run in Parallel
+                  </p>
+                  <ul className="text-sm text-muted-foreground space-y-1">
+                    {optimizedTimeline.parallelMethods.map((name, i) => (
+                      <li key={i} className="flex items-center gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        {name}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-amber-600 mb-2 flex items-center gap-2">
+                    <span className="text-lg">🔄</span> Needs Sequential Focus
+                  </p>
+                  <ul className="text-sm text-muted-foreground space-y-1">
+                    {optimizedTimeline.sequentialMethods.map((name, i) => (
+                      <li key={i} className="flex items-center gap-2">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                        {name}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {selectedMethodsList.length > 0 && (
+            <Card className="p-0 border border-border overflow-hidden">
+              <MethodCombination methods={selectedMethodsList} />
+            </Card>
+          )}
+        </section>
 
         {/* Umbrella Contracts Section */}
         {selectedMethodsDataForVendors.some((m) => m.vendors && m.vendors !== "N/A") && (
@@ -1352,27 +1270,32 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
             <h2 className="text-2xl font-bold">AI Resources to Accelerate Your Research</h2>
           </div>
           <p className="text-muted-foreground mb-6">
-            Leverage approved AI tools to speed up research tasks like analysis, prototyping, and documentation
+            All AI workflows below use approved tooling only—mix and match them to speed up planning, analysis, and
+            storytelling.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {[
-              { name: "Cursor", use: "Courses and learning resources", status: "Approved" },
-              { name: "Figma Make", use: "Prototyping and design automation", status: "Approved" },
-              {
-                name: "Gemini & ChatGPT",
-                use: "Analysis, cross tables, research synthesis, and script generation, and research plan creation",
-                status: "Approved",
-              },
-              { name: "Notebook LLM", use: "Desk research and qualitative analysis", status: "Approved" },
-            ].map((ai) => (
-              <div key={ai.name} className="p-4 bg-card rounded-lg border border-border">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-semibold text-foreground">{ai.name}</span>
-                  <Badge variant="outline" className="bg-green-500/10 text-green-700 border-green-500/30">
-                    {ai.status}
+            {aiOptimizations.map((item) => (
+              <div key={item.title} className="p-4 bg-card rounded-lg border border-border space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h4 className="font-semibold text-card-foreground">{item.title}</h4>
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">{item.pricing}</p>
+                  </div>
+                  <Badge variant="outline" className="bg-indigo-500/10 text-indigo-600 border-indigo-500/30">
+                    Approved
                   </Badge>
                 </div>
-                <p className="text-sm text-muted-foreground">{ai.use}</p>
+                <p className="text-sm text-muted-foreground">{item.description}</p>
+                <div className="text-xs text-muted-foreground bg-muted/60 rounded-md p-3">
+                  <span className="font-semibold">Prompt:</span> {item.prompt}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {item.tools.map((tool) => (
+                    <Badge key={tool} variant="outline" className="bg-indigo-50 text-indigo-700 border-indigo-200">
+                      {tool}
+                    </Badge>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
@@ -1532,12 +1455,177 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
           </div>
         </Card>
 
-        {/* Feedback Section */}
-
-        {/* ... rest of the code remains the same ... */}
+        {/* Quick Navigation */}
+        <Card className="p-6 mb-8 bg-gradient-to-br from-blue-50 to-transparent dark:from-blue-950/20">
+          <h3 className="text-lg font-semibold mb-4 text-card-foreground">Quick Navigation</h3>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => document.getElementById("recommended-methods")?.scrollIntoView({ behavior: "smooth" })}
+              className="bg-purple-50 hover:bg-purple-100 text-purple-700 border-purple-200"
+            >
+              Recommended Methods
+            </Button>
+            {selectedMethodEntries.map(({ method, originalIndex }) => (
+              <Button
+                key={method.name}
+                variant="outline"
+                size="sm"
+                onClick={() => document.getElementById(`method-${originalIndex}`)?.scrollIntoView({ behavior: "smooth" })}
+                className="bg-purple-50 hover:bg-purple-100 text-purple-700 border-purple-200"
+              >
+                {method.name}
+              </Button>
+            ))}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => document.getElementById("parallelization")?.scrollIntoView({ behavior: "smooth" })}
+              className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
+            >
+              Parallelization Strategy
+            </Button>
+            {selectedMethodsList.some((m) => m.vendors && m.vendors !== "N/A") && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => document.getElementById("umbrella-contracts")?.scrollIntoView({ behavior: "smooth" })}
+                className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
+              >
+                Umbrella Contracts
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => document.getElementById("ai-resources")?.scrollIntoView({ behavior: "smooth" })}
+              className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
+            >
+              AI Resources
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => document.getElementById("tutorials-materials")?.scrollIntoView({ behavior: "smooth" })}
+              className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
+            >
+              Tutorials & Materials
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => document.getElementById("explaining-team")?.scrollIntoView({ behavior: "smooth" })}
+              className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
+            >
+              Explaining to Your Team
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => document.getElementById("resources-reading")?.scrollIntoView({ behavior: "smooth" })}
+              className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
+            >
+              Resources & Reading
+            </Button>
+          </div>
+        </Card>
       </div>
     </div>
   )
+}
+
+const CATEGORY_META: Record<
+  string,
+  {
+    label: string
+    description: string
+    badgeClass: string
+    accentClass: string
+    dotClass: string
+  }
+> = {
+  qualitative: {
+    label: "Qualitative / Discovery",
+    description: "Interview-based depth and exploratory learning",
+    badgeClass: "bg-purple-600/10 text-purple-700 border-purple-200",
+    accentClass: "from-purple-500/5 border-purple-200",
+    dotClass: "bg-purple-500",
+  },
+  usability: {
+    label: "Usability & Evaluation",
+    description: "Product experience validation and iteration",
+    badgeClass: "bg-blue-600/10 text-blue-700 border-blue-200",
+    accentClass: "from-blue-500/5 border-blue-200",
+    dotClass: "bg-blue-500",
+  },
+  satisfaction: {
+    label: "Satisfaction & Loyalty",
+    description: "Perception, loyalty, and operational health",
+    badgeClass: "bg-emerald-600/10 text-emerald-700 border-emerald-200",
+    accentClass: "from-emerald-500/5 border-emerald-200",
+    dotClass: "bg-emerald-500",
+  },
+  pmf: {
+    label: "PMF / Value",
+    description: "Value perception and growth validation",
+    badgeClass: "bg-amber-600/10 text-amber-700 border-amber-200",
+    accentClass: "from-amber-500/5 border-amber-200",
+    dotClass: "bg-amber-500",
+  },
+  quantitative: {
+    label: "Quantitative Validation",
+    description: "Sizing signals and benchmarking metrics",
+    badgeClass: "bg-cyan-600/10 text-cyan-700 border-cyan-200",
+    accentClass: "from-cyan-500/5 border-cyan-200",
+    dotClass: "bg-cyan-500",
+  },
+  strategy: {
+    label: "Strategy & Enablement",
+    description: "Cross-team alignment and storytelling",
+    badgeClass: "bg-pink-600/10 text-pink-700 border-pink-200",
+    accentClass: "from-pink-500/5 border-pink-200",
+    dotClass: "bg-pink-500",
+  },
+  operations: {
+    label: "Operations & Metrics",
+    description: "Analytics reviews and performance health",
+    badgeClass: "bg-slate-600/10 text-slate-700 border-slate-200",
+    accentClass: "from-slate-500/5 border-slate-200",
+    dotClass: "bg-slate-500",
+  },
+  default: {
+    label: "Research Method",
+    description: "Structured learning activity",
+    badgeClass: "bg-gray-600/10 text-gray-700 border-gray-200",
+    accentClass: "from-gray-500/5 border-gray-200",
+    dotClass: "bg-gray-500",
+  },
+}
+
+const TOOL_TIER_META: Record<
+  string,
+  {
+    label: string
+    className: string
+    helper: string
+  }
+> = {
+  free: {
+    label: "Free / Included",
+    className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    helper: "Covered by Nubank stack",
+  },
+  paid: {
+    label: "Paid / Vendor",
+    className: "bg-amber-50 text-amber-700 border-amber-200",
+    helper: "Requires external budget",
+  },
+  internal: {
+    label: "Internal",
+    className: "bg-indigo-50 text-indigo-700 border-indigo-200",
+    helper: "Internal license (cost center $0)",
+  },
 }
 
 function MethodCard({
@@ -1546,226 +1634,207 @@ function MethodCard({
   isSelected,
   onToggle,
 }: { method: ResearchMethod; index: number; isSelected: boolean; onToggle: () => void }) {
+  const categoryMeta = CATEGORY_META[method.category] ?? CATEGORY_META.default
+  const vendorList = method.vendors
+    ?.split("|")
+    .map((vendor) => vendor.trim())
+    .filter((vendor) => vendor && vendor.toLowerCase() !== "n/a")
+  const costLabel = method.isInternal
+    ? "Internal workflow • $0 external cost"
+    : `$${method.estimatedCost.min.toLocaleString()} - $${method.estimatedCost.max.toLocaleString()}`
+  const costHelper = method.isInternal ? "Includes only squad time and existing licenses" : "Covers vendors, incentives, tooling"
+
   return (
     <Card
-      className={`p-8 bg-card border-2 transition-all ${
+      className={`p-8 bg-card border-2 transition-all duration-300 ${
         isSelected
-          ? "border-primary/50 hover:shadow-2xl opacity-100"
+          ? "border-primary/50 shadow-[0_20px_60px_rgba(130,10,209,0.15)]"
           : "border-border opacity-40 hover:opacity-60 grayscale"
       }`}
     >
-      {/* Method Header with Checkbox */}
-      <div className="flex items-start gap-6 mb-6">
-        <div className="flex-shrink-0 pt-2">
-          <input
-            type="checkbox"
-            checked={isSelected}
-            onChange={onToggle}
-            className="w-6 h-6 cursor-pointer accent-primary rounded"
-            aria-label={`Select ${method.name}`}
-          />
-        </div>
-        <div className="text-primary p-4 bg-primary/10 rounded-xl flex-shrink-0 border-2 border-primary/20">
-          {method.icon}
-        </div>
-        <div className="flex-1">
-          <div className="flex items-center gap-3 mb-3">
-            <h3 className="text-3xl font-bold text-card-foreground">{method.name}</h3>
-            <Badge variant="secondary" className="text-sm px-3 py-1">
-              Method {index + 1}
-            </Badge>
-            {isSelected && (
-              <Badge variant="default" className="text-sm px-3 py-1 bg-primary/90">
-                Selected
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+            <label className="flex items-center gap-3 text-sm font-medium text-card-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isSelected}
+                onChange={onToggle}
+                className="w-5 h-5 rounded border border-border accent-primary"
+                aria-label={`Select ${method.name}`}
+              />
+              {isSelected ? "Selected in your plan" : "Tap to include"}
+            </label>
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary" className="text-xs uppercase tracking-wide">
+                Method {index + 1}
               </Badge>
-            )}
-          </div>
-          <p className="text-lg text-muted-foreground leading-relaxed">{method.description}</p>
-        </div>
-      </div>
-
-      <Separator className="my-6" />
-
-      {/* Timeline Section - Visual blocks */}
-      <div className="mb-6 p-6 bg-gradient-to-br from-purple-500/5 to-transparent rounded-xl border-2 border-purple-500/20">
-        <div className="flex items-center gap-3 mb-5">
-          <Clock className="h-5 w-5 text-purple-500" />
-          <h4 className="text-lg font-semibold text-card-foreground">Timeline</h4>
-          <span className="text-3xl ml-auto">{method.timeline.icon}</span>
-        </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="p-4 bg-card rounded-lg border border-border">
-            <p className="text-muted-foreground text-xs mb-2 uppercase tracking-wide">Setup</p>
-            <p className="font-bold text-foreground text-lg">{method.timeline.setup}</p>
-          </div>
-          <div className="p-4 bg-card rounded-lg border border-border">
-            <p className="text-muted-foreground text-xs mb-2 uppercase tracking-wide">Execution</p>
-            <p className="font-bold text-foreground text-lg">{method.timeline.execution}</p>
-          </div>
-          <div className="p-4 bg-card rounded-lg border border-border">
-            <p className="text-muted-foreground text-xs mb-2 uppercase tracking-wide">Analysis</p>
-            <p className="font-bold text-foreground text-lg">{method.timeline.analysis}</p>
-          </div>
-          <div className="p-4 bg-gradient-to-br from-primary/10 to-transparent rounded-lg border-2 border-primary/30">
-            <p className="text-primary text-xs mb-2 uppercase tracking-wide font-semibold">Total</p>
-            <p className="font-bold text-primary text-xl">{method.timeline.total}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* When to Use & Cost - Side by side */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-        <Card className="p-5 bg-gradient-to-br from-blue-500/5 to-transparent border-l-4 border-blue-500">
-          <h4 className="text-lg font-semibold mb-3 text-card-foreground flex items-center gap-2">
-            <Lightbulb className="h-5 w-5 text-blue-500" />
-            When to Use
-          </h4>
-          <p className="text-base text-muted-foreground leading-relaxed">{method.whenToUse}</p>
-        </Card>
-
-        <Card className="p-5 bg-gradient-to-br from-green-500/5 to-transparent border-l-4 border-green-500">
-          <div className="flex items-center gap-2 mb-3">
-            <DollarSign className="h-5 w-5 text-green-500" />
-            <h4 className="text-lg font-semibold text-foreground">Estimated Cost</h4>
-          </div>
-          <p className="text-2xl font-bold text-green-600 mb-2">
-            ${method.estimatedCost.min.toLocaleString()} - ${method.estimatedCost.max.toLocaleString()}
-          </p>
-          <p className="text-sm text-muted-foreground">Including tools, incentives, and recruitment</p>
-        </Card>
-      </div>
-
-      {method.attentionPoints && method.attentionPoints.length > 0 && (
-        <div className="mb-6 p-6 bg-gradient-to-br from-amber-500/5 to-transparent rounded-xl border-l-4 border-amber-500">
-          <div className="flex items-center gap-3 mb-4">
-            <AlertCircle className="h-5 w-5 text-amber-600" />
-            <h4 className="text-lg font-semibold text-amber-900 dark:text-amber-100">Key Considerations</h4>
-          </div>
-          <ul className="space-y-3">
-            {method.attentionPoints.map((point, i) => (
-              <li key={i} className="flex gap-3 text-base text-amber-800 dark:text-amber-200 leading-relaxed">
-                <span className="text-amber-600 flex-shrink-0 mt-1 font-bold">⚠</span>
-                <span>{point}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* CHANGE: Fixed alternative methods to render string array correctly */}
-      {method.possibleSubstitutes && method.possibleSubstitutes.length > 0 && (
-        <div className="mt-6 p-4 bg-amber-50 dark:bg-amber-950/20 rounded-lg border border-amber-200 dark:border-amber-800">
-          <div className="flex items-start gap-2 mb-2">
-            <Info className="h-4 w-4 text-amber-600 dark:text-amber-500 flex-shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">Alternative Methods</p>
-              <p className="text-xs text-amber-700 dark:text-amber-300 mt-1">
-                Consider these alternatives based on your constraints:
-              </p>
-              <div className="flex flex-wrap gap-2 mt-2">
-                {method.possibleSubstitutes.map((substitute, i) => (
-                  <Badge
-                    key={i}
-                    variant="outline"
-                    className="bg-white dark:bg-slate-900 text-amber-800 dark:text-amber-200"
-                  >
-                    {substitute}
-                  </Badge>
-                ))}
-              </div>
+              <Badge variant="outline" className={`${categoryMeta.badgeClass} border`}>
+                {categoryMeta.label}
+              </Badge>
             </div>
           </div>
+          <div className="flex flex-col gap-4 md:flex-row md:items-center">
+            <div
+              className={`p-4 rounded-2xl border-2 bg-gradient-to-br ${categoryMeta.accentClass} flex items-center justify-center`}
+            >
+              <span className="text-primary">{method.icon}</span>
+            </div>
+            <div className="flex-1 space-y-2">
+              <h3 className="text-3xl font-semibold text-card-foreground">{method.name}</h3>
+              <p className="text-sm text-muted-foreground">{categoryMeta.description}</p>
+            </div>
+          </div>
+          <p className="text-base text-muted-foreground leading-relaxed">{method.description}</p>
         </div>
-      )}
 
-      <div className="mt-6 p-4 bg-indigo-50 dark:bg-indigo-950/20 rounded-lg border border-indigo-200 dark:border-indigo-800">
-        <div className="flex items-start gap-2">
-          <Sparkles className="h-4 w-4 text-indigo-600 dark:text-indigo-400 flex-shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <p className="text-sm font-semibold text-indigo-900 dark:text-indigo-100 mb-1">AI Enhancement</p>
-            <p className="text-xs text-indigo-700 dark:text-indigo-300">
-              <strong>Cursor:</strong> Access courses and learning resources for this method.
-              <br />
-              <strong>Figma Make:</strong> Automate prototyping and design workflows.
-              <br />
-              <strong>ChatGPT / Gemini:</strong> Generate analysis tables, cross-tabulations, research scripts, and
-              synthesis documentation.
-              <br />
-              <strong>Notebook LLM:</strong> Perform desk research and qualitative data analysis.
-            </p>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className={`p-6 rounded-2xl border-2 bg-gradient-to-br ${categoryMeta.accentClass}`}>
+            <div className="flex items-center gap-3 mb-4">
+              <Clock className="h-5 w-5 text-primary" />
+              <h4 className="text-lg font-semibold text-card-foreground">Timeline</h4>
+              <span className="ml-auto text-sm font-semibold text-primary">{method.timeline.total}</span>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {[
+                { label: "Setup", value: method.timeline.setup },
+                { label: "Execution", value: method.timeline.execution },
+                { label: "Analysis", value: method.timeline.analysis },
+                { label: "Total", value: method.timeline.total },
+              ].map((item) => (
+                <div key={item.label} className="p-3 bg-card rounded-lg border border-border">
+                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{item.label}</p>
+                  <p className="text-base font-semibold text-foreground">{item.value}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6">
+            <Card className="p-5 bg-gradient-to-br from-blue-500/5 to-transparent border-l-4 border-blue-500">
+              <h4 className="text-base font-semibold mb-3 text-card-foreground flex items-center gap-2">
+                <Lightbulb className="h-4 w-4 text-blue-500" />
+                When to Use
+              </h4>
+              <p className="text-sm text-muted-foreground leading-relaxed">{method.whenToUse}</p>
+            </Card>
+            <Card className="p-5 bg-gradient-to-br from-green-500/5 to-transparent border-l-4 border-green-500">
+              <div className="flex items-center gap-2 mb-3">
+                <DollarSign className="h-4 w-4 text-green-600" />
+                <h4 className="text-base font-semibold text-foreground">Estimated Cost</h4>
+              </div>
+              <p className="text-2xl font-bold text-green-600 mb-1">{costLabel}</p>
+              <p className="text-xs text-muted-foreground">{costHelper}</p>
+            </Card>
           </div>
         </div>
-      </div>
 
-      {/* Tools Section */}
-      <h4 className="text-lg font-semibold mb-4 text-card-foreground">Tools & Platforms</h4>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {method.tools.map((tool, i) => (
-          <div
-            key={i}
-            className="flex flex-col p-4 bg-secondary/5 rounded-lg border border-border hover:bg-accent/10 transition-colors"
-          >
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-2 flex-1">
-                <span className="font-medium text-foreground">{tool.name}</span>
-                <TooltipProvider>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <button className="inline-flex items-center justify-center rounded-full w-4 h-4 bg-indigo-500/10 hover:bg-indigo-500/20 transition-colors">
-                        <Sparkles className="h-2.5 w-2.5 text-indigo-600" />
-                      </button>
-                    </TooltipTrigger>
-                    <TooltipContent side="top" className="max-w-[300px]">
-                      <p className="font-semibold mb-2 text-xs flex items-center gap-1">
-                        <Lightbulb className="h-3 w-3" />
-                        AI Usage for {tool.name}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        {tool.name === "Figma" &&
-                          "Use Figma Make for automated prototyping. Use ChatGPT/Gemini to generate design specs, analyze user feedback, and create research plan documentation."}
-                        {tool.name === "Qualtrics" &&
-                          "Use ChatGPT/Gemini to create cross-tabulation analysis, synthesize survey responses, and generate research scripts. Use Notebook LLM for qualitative response analysis."}
-                        {tool.name === "Maze" &&
-                          "Use ChatGPT/Gemini to analyze session recordings, generate insight summaries, and create analysis tables from user behavior patterns."}
-                        {tool.name === "Google Forms" &&
-                          "Use ChatGPT/Gemini to analyze open-ended responses, create cross tables, and generate research summaries automatically."}
-                        {(tool.name === "Miro" || tool.name === "Mural") &&
-                          "Use ChatGPT/Gemini to synthesize workshop outputs, generate structured frameworks, and create documentation from collaborative sessions."}
-                        {tool.name === "Google Meet" &&
-                          "Use ChatGPT/Gemini to transcribe interviews, generate summary notes, and create interview scripts. Use Notebook LLM for qualitative interview analysis."}
-                        {tool.name === "Purple Hub" &&
-                          "Use ChatGPT/Gemini to screen participant responses, create recruitment summaries, and generate screening scripts."}
-                        {tool.name === "Google Sheets" &&
-                          "Use ChatGPT/Gemini to create analysis tables, generate formulas, and synthesize data patterns automatically."}
-                        {tool.name === "Google Analytics" &&
-                          "Use ChatGPT/Gemini to generate data narratives, create cross-tabulation analysis, and produce insights from analytics data."}
-                        {![
-                          "Figma",
-                          "Qualtrics",
-                          "Maze",
-                          "Google Forms",
-                          "Miro",
-                          "Mural",
-                          "Google Meet",
-                          "Purple Hub",
-                          "Google Sheets",
-                          "Google Analytics",
-                        ].includes(tool.name) &&
-                          "Use ChatGPT/Gemini for analysis, cross tables, research synthesis, and script generation. Use Notebook LLM for desk research and qualitative analysis. Use Cursor for learning resources."}
-                      </p>
-                    </TooltipContent>
-                  </Tooltip>
-                </TooltipProvider>
-              </div>
-              {tool.name && !tool.price && (
-                <Badge variant="outline" className="bg-background">
-                  {tool.name}
+        {method.attentionPoints?.length ? (
+          <div className="p-5 rounded-2xl border border-amber-200 bg-amber-50">
+            <div className="flex items-center gap-2 mb-3">
+              <AlertCircle className="h-4 w-4 text-amber-600" />
+              <h4 className="text-base font-semibold text-amber-900">Key considerations</h4>
+            </div>
+            <ul className="space-y-2 text-sm text-amber-900">
+              {method.attentionPoints.map((point, idx) => (
+                <li key={`${method.name}-attention-${idx}`} className="flex gap-2">
+                  <span className="text-amber-600">•</span>
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {method.possibleSubstitutes?.length ? (
+          <div className="p-4 rounded-xl border border-amber-200 bg-amber-100/40">
+            <div className="flex items-center gap-2 mb-2">
+              <Info className="h-4 w-4 text-amber-600" />
+              <p className="text-sm font-semibold text-amber-900">Alternative methods in the same category</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {method.possibleSubstitutes.map((substitute) => (
+                <Badge key={substitute} variant="outline" className="text-xs border-amber-200 text-amber-900">
+                  {substitute}
                 </Badge>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {method.steps?.length ? (
+          <div className="p-5 rounded-2xl border border-border">
+            <h4 className="text-base font-semibold mb-3 text-card-foreground">Steps you’ll run</h4>
+            <ol className="space-y-3">
+              {method.steps.map((step, idx) => (
+                <li key={`${method.name}-step-${idx}`} className="flex gap-3">
+                  <span className="text-xs font-semibold text-muted-foreground">{String(idx + 1).padStart(2, "0")}</span>
+                  <p className="text-sm text-foreground flex-1">{step}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
+
+        <div className="p-5 rounded-2xl border border-indigo-200 bg-indigo-50" aria-live="polite">
+          <div className="flex items-start gap-3">
+            <Sparkles className="h-5 w-5 text-indigo-600" />
+            <div className="flex-1">
+              <div className="flex items-center gap-2 mb-2">
+                <p className="text-base font-semibold text-indigo-900">AI enhancement</p>
+                <Badge variant="outline" className="text-[10px] uppercase border-indigo-300 text-indigo-700">
+                  Approved tools
+                </Badge>
+              </div>
+              <p className="text-sm text-indigo-900">{method.aiOptimization?.suggestion}</p>
+              {method.aiOptimization?.tools && (
+                <div className="flex flex-wrap gap-2 mt-3">
+                  {method.aiOptimization.tools.map((tool) => (
+                    <Badge key={tool} variant="outline" className="text-xs border-indigo-200 text-indigo-700 bg-white">
+                      {tool}
+                    </Badge>
+                  ))}
+                </div>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">{tool.category}</p>
           </div>
-        ))}
+        </div>
+
+        <div>
+          <h4 className="text-base font-semibold mb-4 text-card-foreground">Tools & enablement</h4>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {method.tools.map((tool) => {
+              const tierMeta = TOOL_TIER_META[tool.tier] ?? TOOL_TIER_META.free
+              return (
+                <div key={`${method.name}-${tool.name}`} className="p-4 rounded-xl border border-border bg-secondary/10">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-sm text-card-foreground">{tool.name}</p>
+                      <p className="text-xs text-muted-foreground">{tool.category}</p>
+                    </div>
+                    <Badge variant="outline" className={`${tierMeta.className} border`}>
+                      {tierMeta.label}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-2">{tool.price || tierMeta.helper}</p>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        {vendorList?.length ? (
+          <div className="p-4 rounded-xl border border-purple-200 bg-purple-50">
+            <p className="text-sm font-semibold text-purple-800 mb-2">Umbrella vendors you can activate</p>
+            <div className="flex flex-wrap gap-2">
+              {vendorList.map((vendor) => (
+                <Badge key={vendor} variant="outline" className="border-purple-200 text-purple-800 bg-white text-xs">
+                  {vendor} 🇧🇷
+                </Badge>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
     </Card>
   )
