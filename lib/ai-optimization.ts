@@ -18,12 +18,12 @@ export const aiOptimizations = [
     pricing: "internal" as const,
   },
   {
-    title: "Prototype Variations with Figma Make",
+    title: "Prototype Variations with FigJam",
     description:
-      "Feed insight summaries into Figma Make to auto-generate alternate flows or states for upcoming usability tests.",
-    tools: ["Figma Make"],
+      "Translate insight summaries into FigJam boards to sketch alternate flows before moving into high fidelity.",
+    tools: ["FigJam", "Figma"],
     prompt:
-      "Based on these usability issues, create three alternate navigation concepts highlighting the proposed changes.",
+      "Based on these usability issues, outline three alternate navigation concepts with key states and acceptance criteria.",
     pricing: "internal" as const,
   },
   {

@@ -1,18 +1,23 @@
 import type React from "react"
 import type { Metadata } from "next"
-import { Geist, Geist_Mono, Inter } from "next/font/google"
+import localFont from "next/font/local"
 import { Analytics } from "@vercel/analytics/next"
 import "./globals.css"
 
-const _geist = Geist({ subsets: ["latin"] })
-const _geistMono = Geist_Mono({ subsets: ["latin"] })
-const _inter = Inter({ subsets: ["latin"] })
+const gellix = localFont({
+  src: [
+    { path: "./fonts/Gellix-Regular.woff", weight: "400", style: "normal" },
+    { path: "./fonts/Gellix-Medium.woff", weight: "500", style: "normal" },
+    { path: "./fonts/Gellix-SemiBold.woff", weight: "600", style: "normal" },
+  ],
+  variable: "--font-gellix",
+  display: "swap",
+})
 
 export const metadata: Metadata = {
   title: "UX Research Co-pilot | Find Your Perfect Research Method",
   description:
     "An intelligent tool that guides you to the perfect research methodology. Answer questions about your project and get tailored recommendations with actionable steps.",
-  generator: "v0.app",
   openGraph: {
     title: "UX Research Co-pilot | Find Your Perfect Research Method",
     description:
@@ -21,7 +26,7 @@ export const metadata: Metadata = {
     siteName: "UX Research Co-pilot",
     images: [
       {
-        url: "/nubank-logo.png",
+        url: "/icon.svg",
         width: 1200,
         height: 630,
         alt: "UX Research Co-pilot by Nubank",
@@ -33,7 +38,7 @@ export const metadata: Metadata = {
     title: "UX Research Co-pilot | Find Your Perfect Research Method",
     description:
       "Stop guessing which research method to use. Get personalized UX research recommendations with timelines, tools, and presentation tips.",
-    images: ["/nubank-logo.png"],
+    images: ["/icon.svg"],
   },
   icons: {
     icon: "/favicon.svg",
@@ -47,8 +52,8 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
-      <body className={`font-sans antialiased`}>
+    <html lang="en" className="bg-background">
+      <body className={`${gellix.variable} font-sans antialiased bg-background text-foreground`}>
         {children}
         <Analytics />
       </body>

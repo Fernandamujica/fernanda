@@ -18,20 +18,28 @@ export default function Home() {
 
   const [currentStep, setCurrentStep] = useState<"hero" | "questions" | "results">("hero")
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({})
+  const storageKey = "uxResearchAuth"
 
   useEffect(() => {
-    const auth = sessionStorage.getItem("ux_research_auth")
-    if (auth === "true") {
-      setIsAuthenticated(true)
+    if (typeof window === "undefined") return
+    try {
+      const isAuthed = sessionStorage.getItem(storageKey)
+      if (isAuthed === "authenticated") {
+        setIsAuthenticated(true)
+      }
+    } catch {
+      // sessionStorage unavailable (e.g., private mode); ignore
     }
-  }, [])
+  }, [storageKey])
   // </CHANGE>
 
   const handlePasswordSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (password === "researchernubank") {
       setIsAuthenticated(true)
-      sessionStorage.setItem("ux_research_auth", "true")
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem(storageKey, "authenticated")
+      }
       setError(false)
     } else {
       setError(true)
@@ -63,7 +71,7 @@ export default function Home() {
         <Card className="w-full max-w-md">
           <CardHeader className="text-center">
             <div className="flex justify-center mb-4">
-              <img src="/nubank-logo.png" alt="Nubank" className="h-12 w-auto" />
+              <div className="h-12 w-12 rounded-full bg-[#820AD1] shadow-[0_10px_25px_rgba(130,10,209,0.25)]" aria-hidden="true" />
             </div>
             <CardTitle className="text-2xl">UX Research Co-pilot</CardTitle>
             <CardDescription>Enter password to access the research tool</CardDescription>
@@ -97,7 +105,7 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-background relative">
       <div className="fixed top-4 right-4 z-50 opacity-30 hover:opacity-50 transition-opacity">
-        <img src="/nubank-logo.png" alt="Nubank" className="h-6 w-auto" />
+        <div className="h-6 w-6 rounded-full bg-[#820AD1]" aria-hidden="true" />
       </div>
 
       {currentStep === "hero" && <HeroSection onStart={handleStartJourney} />}

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { ArrowLeft, ArrowRight } from "lucide-react"
@@ -13,6 +13,13 @@ interface QuestionFlowProps {
   onBack: () => void
 }
 
+const GROUP_LABELS: Record<string, string> = {
+  "research-objectives": "Research Objectives",
+  "product-context": "Product & Research Context",
+  "resources-timeline": "Resources & Timeline",
+  "methodology-approach": "Methodology & Approach",
+}
+
 export function QuestionFlow({ onComplete, onBack }: QuestionFlowProps) {
   const [currentPage, setCurrentPage] = useState(0)
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({})
@@ -22,6 +29,10 @@ export function QuestionFlow({ onComplete, onBack }: QuestionFlowProps) {
   const progress = ((currentPage + 1) / totalPages) * 100
 
   const currentQuestions = questions.slice(currentPage * questionsPerPage, (currentPage + 1) * questionsPerPage)
+  const currentGroupName = useMemo(() => {
+    const firstGroup = currentQuestions[0]?.group
+    return firstGroup ? GROUP_LABELS[firstGroup] ?? "Research Section" : "Research Section"
+  }, [currentQuestions])
 
   const handleAnswer = (questionId: string, answer: string | string[]) => {
     setAnswers((prev) => ({ ...prev, [questionId]: answer }))
@@ -55,7 +66,10 @@ export function QuestionFlow({ onComplete, onBack }: QuestionFlowProps) {
       {/* Progress Header */}
       <div className="mb-8 sm:mb-12">
         <div className="flex items-center justify-between mb-3 sm:mb-4">
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold text-foreground">Research Discovery</h2>
+          <div>
+            <p className="text-xs uppercase tracking-[0.25em] text-primary mb-1">Step {currentPage + 1}</p>
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold text-foreground">{currentGroupName}</h2>
+          </div>
           <span className="text-sm sm:text-base text-muted-foreground">
             Step {currentPage + 1} of {totalPages}
           </span>
@@ -66,7 +80,7 @@ export function QuestionFlow({ onComplete, onBack }: QuestionFlowProps) {
       {/* Questions Grid - 4 per page in 2x2 layout */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6 mb-8 sm:mb-12">
         {currentQuestions.map((question) =>
-          question.type === "checkbox" ? (
+          question.type === "multiple" ? (
             <CheckboxQuestionCard
               key={question.id}
               question={question}
