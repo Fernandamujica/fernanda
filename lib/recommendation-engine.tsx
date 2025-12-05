@@ -22,6 +22,7 @@ import {
 import type { JSX } from "react"
 
 import { getSubstitutesForMethod } from "@/lib/method-categories"
+import { questions } from "@/lib/questions-data"
 
 type MethodCategoryKey =
   | "qualitative"
@@ -122,12 +123,12 @@ const METHOD_LIBRARY: ResearchMethod[] = [
     ],
     tools: [
       { name: "Google Meet", tier: "free", category: "Live facilitation", price: "$0" },
-      { name: "Mural", tier: "internal", category: "Collaborative activities", price: "Included", isInternal: true },
+      { name: "FigJam", tier: "internal", category: "Collaborative activities", price: "Included", isInternal: true },
       { name: "Purple Hub", tier: "paid", category: "Recruitment", price: "$800-2,400" },
     ],
     steps: [
       "Co-create the agenda and warm-ups with stakeholders.",
-      "Design interactive boards in Mural to keep conversation tangible.",
+      "Design interactive boards in FigJam to keep conversation tangible.",
       "Recruit participants plus backups to handle last-minute conflicts.",
       "Facilitate and capture verbatims + quotes.",
       "Publish a highlight reel in Cursor the same week.",
@@ -256,7 +257,7 @@ const METHOD_LIBRARY: ResearchMethod[] = [
       "Translate findings into backlog-ready briefs quickly; maps age fast.",
     ],
     tools: [
-      { name: "Mural", tier: "internal", category: "Workshop canvas", price: "Included", isInternal: true },
+      { name: "Miro", tier: "freemium", category: "Workshop canvas", price: "$0-20" },
       { name: "Figma", tier: "internal", category: "Visual storytelling", price: "Included", isInternal: true },
       { name: "Cursor", tier: "internal", category: "Documentation & enablement", price: "Included", isInternal: true },
     ],
@@ -560,11 +561,11 @@ const METHOD_LIBRARY: ResearchMethod[] = [
     tools: [
       { name: "Google Meet", tier: "free", category: "Live facilitation", price: "$0" },
       { name: "Maze", tier: "internal", category: "Task tracking & recording", price: "Included", isInternal: true },
-      { name: "Figma Make", tier: "internal", category: "Prototype automation", price: "Included", isInternal: true },
+      { name: "Figma", tier: "internal", category: "Prototype automation", price: "Included", isInternal: true },
     ],
     steps: [
       "Document objectives, tasks, and success criteria in a short brief.",
-      "Stress-test prototypes in Figma/Figma Make.",
+      "Stress-test prototypes in Figma or FigJam.",
       "Recruit 5-8 participants through Purple Hub or panels.",
       "Moderate sessions, probing for expectations and workarounds.",
       "Synthesize severity-ranked issues and align on fixes within 48 hours.",
@@ -573,8 +574,8 @@ const METHOD_LIBRARY: ResearchMethod[] = [
     estimatedCost: { min: 0, max: 2500, currency: "USD" },
     canRunInParallel: false,
     aiOptimization: {
-      suggestion: "Use Figma Make and ChatGPT to spin prototype variants and prep scripts directly from findings.",
-      tools: ["Figma Make", "ChatGPT", "Notebook LLM"],
+      suggestion: "Use Figma components and ChatGPT to spin prototype variants and prep scripts directly from findings.",
+      tools: ["Figma", "ChatGPT", "Notebook LLM"],
     },
     vendors: "Sensorama|Try",
   },
@@ -593,7 +594,7 @@ const METHOD_LIBRARY: ResearchMethod[] = [
     tools: [
       { name: "Maze", tier: "internal", category: "Unmoderated testing", price: "Included", isInternal: true },
       { name: "Figma", tier: "internal", category: "Prototype handoff", price: "Included", isInternal: true },
-      { name: "Figma Make", tier: "internal", category: "Prototype automation", price: "Included", isInternal: true },
+      { name: "FigJam", tier: "internal", category: "Task scripting", price: "Included", isInternal: true },
       { name: "Google Sheets", tier: "free", category: "Scorecards", price: "$0" },
     ],
     steps: [
@@ -608,7 +609,7 @@ const METHOD_LIBRARY: ResearchMethod[] = [
     canRunInParallel: true,
     aiOptimization: {
       suggestion: "Leverage Maze AI plus ChatGPT to auto-generate playback decks for the squad.",
-      tools: ["Maze", "ChatGPT", "Figma Make"],
+      tools: ["Maze", "ChatGPT", "Figma"],
     },
     vendors: "Sensorama|Try",
   },
@@ -681,7 +682,7 @@ const METHOD_LIBRARY: ResearchMethod[] = [
   },
 ]
 
-const methodMap = new Map(METHOD_LIBRARY.map((method) => [method.name, method]))
+const questionLookup = new Map(questions.map((question) => [question.id, question]))
 
 const CATEGORY_ORDER: MethodCategoryKey[] = [
   "qualitative",
@@ -695,9 +696,9 @@ const CATEGORY_ORDER: MethodCategoryKey[] = [
 
 const TIMELINE_LIMITS: Record<string, number> = {
   fast: 14,
-  medium: 30,
+  moderate: 30,
   deep: 60,
-  ongoing: 365,
+  program: 365,
 }
 
 const BUDGET_LIMITS: Record<string, number> = {
@@ -743,33 +744,20 @@ function methodTotalDays(method: ResearchMethod): number {
   return parseTimelineLabel(method.timeline.total)
 }
 
-function fitsTimeline(method: ResearchMethod, preference?: string): boolean {
-  if (!preference || preference === "na" || preference === "ongoing") {
+function fitsBudget(method: ResearchMethod, budget?: string): boolean {
+  if (!budget || budget === "na") {
     return true
   }
 
-  const limit = TIMELINE_LIMITS[preference]
-  if (!limit) {
-    return true
-  }
-
-  return methodTotalDays(method) <= limit
-}
-
-function fitsBudget(method: ResearchMethod, resources?: string): boolean {
-  if (!resources || resources === "na") {
-    return true
-  }
-
-  if (resources === "internal") {
-    return Boolean(method.isInternal)
+  if (budget === "capacity") {
+    return Boolean(method.isInternal || method.estimatedCost.max === 0)
   }
 
   if (method.isInternal) {
     return true
   }
 
-  const limit = BUDGET_LIMITS[resources]
+  const limit = BUDGET_LIMITS[budget]
   if (!limit) {
     return true
   }
@@ -777,23 +765,79 @@ function fitsBudget(method: ResearchMethod, resources?: string): boolean {
   return method.estimatedCost.max <= limit
 }
 
-function prepareMethods(selected: ResearchMethod[], timelinePreference?: string, resources?: string) {
-  return selected
-    .filter((method) => fitsTimeline(method, timelinePreference) && fitsBudget(method, resources))
-    .map((method) => ({
-      ...method,
-      possibleSubstitutes:
-        method.possibleSubstitutes && method.possibleSubstitutes.length > 0
-          ? method.possibleSubstitutes
-          : getSubstitutesForMethod(method.name),
-    }))
+function scoreMethods(answers: Record<string, string | string[]>) {
+  const scoreMap = new Map<string, number>()
+
+  METHOD_LIBRARY.forEach((method, index) => {
+    const baseline = (METHOD_LIBRARY.length - index) * 0.01
+    scoreMap.set(method.name, baseline)
+  })
+
+  Object.entries(answers).forEach(([questionId, response]) => {
+    const question = questionLookup.get(questionId)
+    if (!question?.impactScore) {
+      return
+    }
+
+    const applyImpact = (value: string) => {
+      const impact = question.impactScore?.[value]
+      if (!impact) return
+      Object.entries(impact).forEach(([methodName, points]) => {
+        scoreMap.set(methodName, (scoreMap.get(methodName) ?? 0) + points)
+      })
+    }
+
+    if (Array.isArray(response)) {
+      response.filter((value) => value !== "na").forEach(applyImpact)
+    } else if (typeof response === "string" && response !== "na") {
+      applyImpact(response)
+    }
+  })
+
+  const timelinePreference = getSingleAnswer(answers, "timeline")
+  if (timelinePreference && timelinePreference !== "program") {
+    const limit = TIMELINE_LIMITS[timelinePreference]
+    if (limit) {
+      METHOD_LIBRARY.forEach((method) => {
+        const totalDays = methodTotalDays(method)
+        const adjustment = totalDays <= limit ? 1.25 : -0.5
+        scoreMap.set(method.name, (scoreMap.get(method.name) ?? 0) + adjustment)
+      })
+    }
+  }
+
+  const budgetPreference = getSingleAnswer(answers, "budget")
+  if (budgetPreference) {
+    METHOD_LIBRARY.forEach((method) => {
+      const adjustment = fitsBudget(method, budgetPreference) ? 1 : -1
+      scoreMap.set(method.name, (scoreMap.get(method.name) ?? 0) + adjustment)
+    })
+  }
+
+  return scoreMap
+}
+
+function compileMethods(scoreMap: Map<string, number>) {
+  return METHOD_LIBRARY.map((method) => ({
+    ...method,
+    possibleSubstitutes:
+      method.possibleSubstitutes && method.possibleSubstitutes.length > 0
+        ? method.possibleSubstitutes
+        : getSubstitutesForMethod(method.name),
+    __score: scoreMap.get(method.name) ?? 0,
+  }))
     .sort((a, b) => {
+      const scoreDiff = b.__score - a.__score
+      if (Math.abs(scoreDiff) > 0.01) {
+        return scoreDiff
+      }
       const categoryDiff = CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)
       if (categoryDiff !== 0) {
         return categoryDiff
       }
       return a.name.localeCompare(b.name)
     })
+    .map(({ __score, ...method }) => method)
 }
 
 function getSingleAnswer(answers: Record<string, string | string[]>, key: string) {
@@ -801,166 +845,11 @@ function getSingleAnswer(answers: Record<string, string | string[]>, key: string
   return typeof value === "string" && value !== "na" ? value : undefined
 }
 
-function getMultiAnswer(answers: Record<string, string | string[]>, key: string) {
-  const value = answers[key]
-  return Array.isArray(value) ? value.filter((item) => item !== "na") : []
-}
-
 export function generateRecommendations(answers: Record<string, string | string[]>) {
-  const selectedTemplates: ResearchMethod[] = []
-  const selectedNames = new Set<string>()
-  const justifications: string[] = []
-
-  const problemFocus = getSingleAnswer(answers, "problem")
-  const clarity = getSingleAnswer(answers, "clarity")
-  const insightType = getSingleAnswer(answers, "insight-type")
-  const stage = getSingleAnswer(answers, "stage")
-  const timelinePreference = getSingleAnswer(answers, "timeline")
-  const valueProposition = getSingleAnswer(answers, "value-proposition")
-  const productStage = getSingleAnswer(answers, "product-stage")
-  const frequency = getSingleAnswer(answers, "frequency")
-  const audience = getSingleAnswer(answers, "audience")
-  const methodologyPreference = getSingleAnswer(answers, "methodology-pref")
-  const stakeholderNeed = getSingleAnswer(answers, "stakeholders")
-  const customerImpact = getSingleAnswer(answers, "customer-impact")
-  const resourcesAnswer = answers["resources"]
-  const resources = typeof resourcesAnswer === "string" ? resourcesAnswer : "na"
-  const availableTools = new Set(getMultiAnswer(answers, "available-tools"))
-
-  const addMethod = (name: string, reason?: string) => {
-    if (selectedNames.has(name)) {
-      return
-    }
-
-    const template = methodMap.get(name)
-    if (!template) {
-      return
-    }
-
-    selectedNames.add(name)
-    selectedTemplates.push(template)
-    if (reason) {
-      justifications.push(reason)
-    }
-  }
-
-  const needsDiscovery =
-    problemFocus === "discover" ||
-    insightType === "qualitative" ||
-    clarity === "exploratory" ||
-    stage === "discover"
-
-  if (needsDiscovery) {
-    addMethod("In-Depth User Interviews", "Exploratory questions are best answered by interviews first.")
-    addMethod("Focus Group Sprint", "Stakeholders can hear multiple voices in one session.")
-  }
-
-  if (timelinePreference === "fast" || timelinePreference === "medium") {
-    addMethod("Breakfast with Customers", "Fast, informal chats fit the timeline you requested.")
-    addMethod("Maze Validation Sprint", "Maze runs asynchronously while teams keep shipping.")
-    addMethod("Custom Usability Note", "A lightweight usability pulse keeps feedback flowing between big tests.")
-  }
-
-  if (timelinePreference === "deep" || timelinePreference === "ongoing") {
-    addMethod("Diary Studies", "Longitudinal diaries match deeper timelines.")
-    addMethod("Community Research Panel", "An always-on panel supports continuous discovery.")
-  }
-
-  if (stakeholderNeed === "active" || stakeholderNeed === "observe" || audience === "niche") {
-    addMethod("Focus Group Sprint", "Stakeholders asked to participate, so we included a live format.")
-    addMethod("Journey Mapping Workshop", "Journey workshops align multiple squads on the same narrative.")
-  }
-
-  if (stage === "define" || stage === "develop") {
-    addMethod("Journey Mapping Workshop", "Journey mapping exposes friction before you lock roadmaps.")
-  }
-
-  const pmfFocus =
-    valueProposition === "yes" ||
-    valueProposition === "refine" ||
-    productStage === "pre-pmf" ||
-    productStage === "finding-pmf"
-
-  if (pmfFocus) {
-    addMethod("Sean Ellis Test (PMF Survey)", "PMF validation is your north star right now.")
-    addMethod("SEQ (Single Ease Question)", "SEQ quantifies friction across pivotal tasks.")
-    addMethod("Custom Utility Question", "A scrappy utility question keeps the signal fresh between big surveys.")
-  }
-
-  const needsMeasurement = problemFocus === "measure" || insightType === "quantitative" || insightType === "mixed"
-
-  if (needsMeasurement) {
-    addMethod("Quantitative Pulse Survey", "You asked for sizing, so we're pairing discovery with quant validation.")
-    addMethod("CSAT (Customer Satisfaction Score)", "Transactional satisfaction shows whether interventions work.")
-    addMethod("CES (Customer Effort Score)", "Effort is a leading indicator for churn and operational debt.")
-  }
-
-  const needsUsability =
-    problemFocus === "test" ||
-    stage === "develop" ||
-    stage === "validate" ||
-    insightType === "mixed" ||
-    methodologyPreference === "online" ||
-    methodologyPreference === "hybrid"
-
-  if (needsUsability) {
-    addMethod("Moderated Usability Testing", "Hands-on sessions reveal why people struggle.")
-    addMethod("Maze Validation Sprint", "Maze gives you fast, directional usability data in parallel.")
-    addMethod("SUS (System Usability Scale)", "SUS provides a benchmarkable score for leadership.")
-    addMethod("Custom Usability Note", "A lightweight note keeps usability fixes flowing between studies.")
-  }
-
-  const retentionFocus = productStage === "post-pmf" || productStage === "mature" || customerImpact === "critical"
-
-  if (retentionFocus) {
-    addMethod("NPS (Net Promoter Score)", "Scaling teams rely on a loyalty metric to show momentum.")
-    addMethod(
-      "Activation & Retention Metrics Review",
-      "Recurring retention reviews link voice-of-customer to adoption metrics.",
-    )
-  }
-
-  if (audience === "prospects" || audience === "broad") {
-    addMethod("Quantitative Pulse Survey", "Broader segments benefit from a representative quant read.")
-  }
-
-  if (customerImpact === "critical" || customerImpact === "important") {
-    addMethod("CSAT (Customer Satisfaction Score)", "High-impact journeys deserve a transactional satisfaction pulse.")
-    addMethod("CES (Customer Effort Score)", "Effort plus impact identifies the riskiest journeys.")
-  }
-
-  if (availableTools.has("panels")) {
-    addMethod("Community Research Panel", "You already have panel tooling, so let's formalize cadence.")
-  }
-
-  if (availableTools.has("analytics")) {
-    addMethod("Activation & Retention Metrics Review", "Analytics access means we can run this internally at zero cost.")
-  }
-
-  let prepared = prepareMethods(selectedTemplates, timelinePreference, resources)
-
-  if (prepared.length === 0) {
-    addMethod("In-Depth User Interviews", "When inputs are ambiguous, interviews unblock direction.")
-    addMethod(
-      "Quantitative Pulse Survey",
-      "Pairing qualitative insight with a quick survey gives both depth and breadth.",
-    )
-    prepared = prepareMethods(selectedTemplates, timelinePreference, resources)
-  }
-
-  if (prepared.length === 1) {
-    const [only] = prepared
-    if (only.category === "qualitative") {
-      addMethod("Quantitative Pulse Survey", "Qualitative learnings are stronger when sized quickly.")
-    } else {
-      addMethod("In-Depth User Interviews", "Numbers resonate more when paired with the reasons behind them.")
-    }
-    prepared = prepareMethods(selectedTemplates, timelinePreference, resources)
-  }
-
+  const scoreMap = scoreMethods(answers)
+  const methods = compileMethods(scoreMap)
   return {
-    methods: prepared,
-    justification: justifications.join(" "),
+    methods,
   }
 }
 

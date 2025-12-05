@@ -14,9 +14,10 @@ export function HeroSection({ onStart }: HeroSectionProps) {
     <div className="container mx-auto px-4 sm:px-6 py-8 sm:py-12 md:py-24 relative">
       <div className="max-w-4xl mx-auto">
         <div className="mb-8 md:mb-12 flex justify-center">
-          <div className="relative w-full max-w-md">
-            <img src="/nubank-logo.png" alt="Nubank" className="w-full h-auto" />
-          </div>
+          <div
+            className="relative w-20 h-20 rounded-full bg-[#820AD1] shadow-[0_25px_70px_rgba(130,10,209,0.35)]"
+            aria-hidden="true"
+          />
         </div>
 
         <div className="text-center mb-12 md:mb-16">
@@ -63,46 +64,49 @@ export function HeroSection({ onStart }: HeroSectionProps) {
           <div className="mt-8">
             <h3 className="text-sm font-semibold text-muted-foreground mb-3">Materials and Tutorials</h3>
             <div className="bg-card rounded-lg border border-border space-y-2 p-4 max-w-md mx-auto">
-              <a
-                href="https://drive.google.com/file/d/1QFBH8xvUT2l7CVIduOp3gXuXN1Bu8k_k/view?usp=drive_link"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block text-sm text-primary hover:underline"
-              >
-                → Research at Nubank process and tutorials
-              </a>
-              <a
-                href="https://drive.google.com/file/d/124kBCazYBuzHOOhL1E7fQK0pmjywkC6G/view?usp=drive_link"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block text-sm text-primary hover:underline"
-              >
-                → Tutorial Purple Hub - Sending e-mail to customers
-              </a>
-              <a
-                href="https://drive.google.com/file/d/124kBCazYBuzHOOhL1E7fQK0pmjywkC6G/view?usp=drive_link"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block text-sm text-primary hover:underline"
-              >
-                → Tutorial Purple Hub - In-App survey
-              </a>
-              <a
-                href="https://pt.surveymonkey.com/mp/sample-size-calculator/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block text-sm text-primary hover:underline"
-              >
-                → Sample Size Calculator
-              </a>
-              <a
-                href="https://maze.co/blog/confidence-intervals/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block text-sm text-primary hover:underline"
-              >
-                → Confidence Intervals in Maze
-              </a>
+              {[
+                {
+                  label: "Research at Nubank process and tutorials (coming soon)",
+                  href: "",
+                  disabled: true,
+                },
+                {
+                  label: "Tutorial Purple Hub - Sending e-mail to customers (coming soon)",
+                  href: "",
+                  disabled: true,
+                },
+                {
+                  label: "Tutorial Purple Hub - In-App survey (coming soon)",
+                  href: "",
+                  disabled: true,
+                },
+                {
+                  label: "Sample Size Calculator",
+                  href: "https://pt.surveymonkey.com/mp/sample-size-calculator/",
+                  disabled: false,
+                },
+                { label: "Confidence Intervals in Maze", href: "https://maze.co/blog/confidence-intervals/", disabled: false },
+              ].map((item) =>
+                item.disabled ? (
+                  <p
+                    key={item.label}
+                    className="block text-sm text-muted-foreground/70 cursor-not-allowed select-none"
+                    aria-disabled="true"
+                  >
+                    → {item.label}
+                  </p>
+                ) : (
+                  <a
+                    key={item.label}
+                    href={item.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block text-sm text-primary hover:underline"
+                  >
+                    → {item.label}
+                  </a>
+                ),
+              )}
             </div>
           </div>
         </div>

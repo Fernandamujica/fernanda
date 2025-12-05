@@ -33,34 +33,45 @@ export function CheckboxQuestionCard({ question, answer = [], onAnswer }: Checkb
   }
 
   return (
-    <Card className="p-4 sm:p-6 border-border bg-card hover:shadow-md transition-shadow h-full flex flex-col">
-      <div className="flex items-start gap-2 sm:gap-3 mb-3 sm:mb-4">
-        <div className="text-primary mt-1 flex-shrink-0">{question.icon}</div>
-        <div className="flex-1 min-w-0">
-          <h3 className="text-lg sm:text-xl font-medium text-card-foreground mb-1 leading-tight">
-            {question.question}
-          </h3>
-          {question.subtitle && <p className="text-sm sm:text-base text-muted-foreground">{question.subtitle}</p>}
-        </div>
-      </div>
-
-      <div className="space-y-2 sm:space-y-3 flex-1">
-        {question.options.map((option) => (
-          <div key={option.value} className="flex items-start space-x-2">
-            <Checkbox
-              id={`${question.id}-${option.value}`}
-              checked={answer.includes(option.value)}
-              onCheckedChange={(checked) => handleCheckChange(option.value, checked as boolean)}
-              className="mt-0.5 flex-shrink-0"
-            />
-            <Label
-              htmlFor={`${question.id}-${option.value}`}
-              className="text-base sm:text-lg font-normal cursor-pointer leading-tight flex-1"
-            >
-              {option.label}
-            </Label>
+    <Card className="p-4 sm:p-6 border-border bg-card hover:border-primary/40 transition-colors h-full flex flex-col">
+      <div className="flex-1 min-h-0">
+        <div className="flex items-start gap-2 sm:gap-3 mb-3 sm:mb-4">
+          <div className="flex-1 min-w-0">
+            <h3 className="text-lg sm:text-xl font-semibold text-card-foreground leading-tight">{question.text}</h3>
+            {question.helper && <p className="text-sm text-muted-foreground mt-1">{question.helper}</p>}
           </div>
-        ))}
+        </div>
+
+        <div className="space-y-2 sm:space-y-3">
+          {question.options.map((option) => {
+            const Icon = option.icon
+            const checkboxId = `${question.id}-${option.value}`
+            const isChecked = answer.includes(option.value)
+            return (
+              <Label
+                key={option.value}
+                htmlFor={checkboxId}
+                className={`flex items-start gap-3 rounded-2xl border px-3 py-3 cursor-pointer transition-colors ${
+                  isChecked ? "border-primary/60 bg-primary/5" : "border-border bg-card"
+                }`}
+              >
+                <Checkbox
+                  id={checkboxId}
+                  checked={isChecked}
+                  onCheckedChange={(checked) => handleCheckChange(option.value, checked as boolean)}
+                  className="mt-1 flex-shrink-0"
+                />
+                <div className="flex flex-col gap-1 text-sm sm:text-base text-card-foreground">
+                  <div className="flex items-center gap-2 font-medium">
+                    <Icon className="h-4 w-4 text-primary" />
+                    <span>{option.label}</span>
+                  </div>
+                  {option.description && <p className="text-xs text-muted-foreground">{option.description}</p>}
+                </div>
+              </Label>
+            )
+          })}
+        </div>
       </div>
     </Card>
   )

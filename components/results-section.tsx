@@ -24,48 +24,163 @@ import { getRecommendations } from "@/lib/recommendation-engine"
 import { MethodCombination } from "@/components/method-combination"
 import { aiOptimizations } from "@/lib/ai-optimization"
 import { questions } from "@/lib/questions-data"
-import {
-  Document,
-  Packer,
-  Paragraph,
-  TextRun,
-  AlignmentType,
-  HeadingLevel,
-  Table,
-  TableRow,
-  TableCell,
-  WidthType,
-} from "docx"
+import { Document, Packer, Paragraph, TextRun, AlignmentType } from "docx"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { Label } from "@/components/ui/label"
 
 interface ResultsSectionProps {
   answers: Record<string, string | string[]>
   onRestart: () => void
 }
 
-const convertCurrency = (usd: number) => {
-  // Exchange rates as of today (approximate)
-  const rates = {
-    BRL: 5.85, // Brazilian Real
-    COP: 4250, // Colombian Peso
-    MXN: 17.5, // Mexican Peso
+const currencyRates = {
+  USD: 1,
+  BRL: 5.7,
+  COP: 4300,
+  MXN: 17.5,
+} as const
+
+type CurrencyCode = keyof typeof currencyRates
+
+const currencyFormatters: Record<CurrencyCode, Intl.NumberFormat> = {
+  USD: new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }),
+  BRL: new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+  COP: new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }),
+  MXN: new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", minimumFractionDigits: 0, maximumFractionDigits: 0 }),
+}
+
+const convertCurrency = (usd: number, targetCurrency: CurrencyCode) => usd * currencyRates[targetCurrency]
+
+const formatCurrency = (usd: number, targetCurrency: CurrencyCode) =>
+  currencyFormatters[targetCurrency].format(convertCurrency(usd, targetCurrency))
+
+const parseDurationToDays = (timeStr: string): number => {
+  if (!timeStr) return 0
+  const cleaned = timeStr.toLowerCase().trim()
+
+  if (cleaned.includes("-")) {
+    const parts = cleaned.split("-")
+    const first = Number.parseFloat(parts[0])
+    const secondPart = parts[1].trim()
+    const second = Number.parseFloat(secondPart)
+
+    if (!Number.isNaN(first) && !Number.isNaN(second)) {
+      if (cleaned.includes("week")) {
+        return Math.round(((first + second) / 2) * 7)
+      }
+      if (cleaned.includes("day")) {
+        return Math.round((first + second) / 2)
+      }
+    }
   }
 
-  return {
-    BRL: (usd * rates.BRL).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-    COP: (usd * rates.COP).toLocaleString("es-CO", { minimumFractionDigits: 0, maximumFractionDigits: 0 }),
-    MXN: (usd * rates.MXN).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+  const num = Number.parseFloat(cleaned)
+  if (!Number.isNaN(num)) {
+    if (cleaned.includes("week")) {
+      return Math.round(num * 7)
+    }
+    if (cleaned.includes("day")) {
+      return Math.round(num)
+    }
   }
+
+  return 0
+}
+
+const BRAZILIAN_VENDORS = [
+  {
+    name: "Saneli 🇧🇷",
+    description: "Quantitative surveys, Sean Ellis Test, MaxDiff Analysis",
+    contact: "eliane.ribeiro@saneliproc.com.br",
+  },
+  {
+    name: "Offerwise 🇧🇷",
+    description: "Recruitment, quant studies, diary missions, breakfast series",
+    contact: "pontes_thamires@offerwise.com",
+  },
+  {
+    name: "Sensorama 🇧🇷",
+    description: "SEQ, CES, moderated usability, customer effort studies",
+    contact: "livia@sensoramadesign.com.br",
+  },
+  {
+    name: "Try 🇧🇷",
+    description: "Moderated usability, SEQ, research ops support",
+    contact: "erivaldo.pietri@try.com.br",
+  },
+  {
+    name: "Pinch 🇧🇷",
+    description: "Qualitative research, diary studies, interviews, shadowing",
+    contact: "helen@pinch.net.br",
+  },
+  {
+    name: "Folk 🇧🇷",
+    description: "Recruitment, qual research, diary studies, interviews",
+    contact: "camila@projetofolk.com.br",
+  },
+  {
+    name: "Friends & Friends 🇧🇷",
+    description: "Qualitative research, journey workshops, interviews",
+    contact: "rr.oliverbb@hotmail.com",
+  },
+]
+
+const MEXICAN_VENDORS = [
+  {
+    name: "High Speed Solutions 🇲🇽",
+    description: "Qualitative panels and quantitative validation in MX",
+    contact: "vicky@highspeedsolutions.mx",
+    categories: ["qualitative", "quantitative"],
+  },
+  {
+    name: "Cocktail 🇲🇽",
+    description: "Qualitative discovery and UX partnership squads",
+    contact: "hola@cocktail.mx",
+    categories: ["qualitative", "usability"],
+  },
+  {
+    name: "Kantar 🇲🇽",
+    description: "Quantitative and consulting sprints for market sizing",
+    contact: "insights@kantar.com",
+    categories: ["quantitative", "pmf"],
+  },
+  {
+    name: "Arconte 🇲🇽",
+    description: "Qualitative depth and UX testing for regulated industries",
+    contact: "hello@arconte.mx",
+    categories: ["qualitative", "usability"],
+  },
+  {
+    name: "Freelancers 🇲🇽",
+    description: "Bench of bilingual moderators and strategists",
+    contact: "research.mx@nubank.com.br",
+    categories: ["qualitative", "usability", "satisfaction"],
+  },
+]
+
+interface PlanFormState {
+  studyName: string
+  researchCode: string
+  context: string
+  objectives: string
 }
 
 export default function ResultsSection({ answers, onRestart }: ResultsSectionProps) {
   const recommendations = getRecommendations(answers)
-  const [showCostModal, setShowCostModal] = useState(false)
   const [selectedMethods, setSelectedMethods] = useState<Set<number>>(
     new Set(recommendations.methods.map((_, index) => index)),
   )
-
-  console.log("[v0] ResultsSection rendered with", recommendations.methods.length, "methods")
+  const [isDownloadDialogOpen, setIsDownloadDialogOpen] = useState(false)
+  const [planForm, setPlanForm] = useState<PlanFormState>({
+    studyName: "",
+    researchCode: "",
+    context: "",
+    objectives: "",
+  })
+  const [planFormError, setPlanFormError] = useState("")
 
   const calculateSelectedTotals = () => {
     const selected = recommendations.methods.filter((_, index) => selectedMethods.has(index))
@@ -83,40 +198,11 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
       { min: 0, max: 0 },
     )
 
-    // Helper function to parse timeline strings to days
-    const parseToDays = (timeStr: string): number => {
-      const cleaned = timeStr.toLowerCase().trim()
-
-      // Handle ranges like "1-2 weeks" by taking the average
-      if (cleaned.includes("-")) {
-        const parts = cleaned.split("-")
-        const first = Number.parseFloat(parts[0])
-        const secondPart = parts[1].trim()
-        const second = Number.parseFloat(secondPart)
-
-        if (cleaned.includes("week")) {
-          return ((first + second) / 2) * 7 // Convert weeks to days
-        } else if (cleaned.includes("day")) {
-          return (first + second) / 2
-        }
-      }
-
-      // Handle single values
-      const num = Number.parseFloat(cleaned)
-      if (cleaned.includes("week")) {
-        return num * 7 // Convert weeks to days
-      } else if (cleaned.includes("day")) {
-        return num
-      }
-
-      return 0
-    }
-
     const totalTimeline = selected.reduce(
       (acc, method) => {
-        const setup = parseToDays(method.timeline.setup)
-        const execution = parseToDays(method.timeline.execution)
-        const analysis = parseToDays(method.timeline.analysis)
+        const setup = parseDurationToDays(method.timeline.setup)
+        const execution = parseDurationToDays(method.timeline.execution)
+        const analysis = parseDurationToDays(method.timeline.analysis)
 
         return {
           setup: acc.setup + setup,
@@ -160,35 +246,11 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
       { min: 0, max: 0 },
     )
 
-    // Helper function to parse timeline strings to days
-    const parseToDays = (timeStr: string): number => {
-      const cleaned = timeStr.toLowerCase().trim()
-      if (cleaned.includes("-")) {
-        const parts = cleaned.split("-")
-        const first = Number.parseFloat(parts[0])
-        const secondPart = parts[1].trim()
-        const second = Number.parseFloat(secondPart)
-
-        if (cleaned.includes("week")) {
-          return ((first + second) / 2) * 7
-        } else if (cleaned.includes("day")) {
-          return (first + second) / 2
-        }
-      }
-      const num = Number.parseFloat(cleaned)
-      if (cleaned.includes("week")) {
-        return num * 7
-      } else if (cleaned.includes("day")) {
-        return num
-      }
-      return 0
-    }
-
     const totalTimeline = selected.reduce(
       (acc, method) => {
-        const setup = parseToDays(method.timeline.setup)
-        const execution = parseToDays(method.timeline.execution)
-        const analysis = parseToDays(method.timeline.analysis)
+        const setup = parseDurationToDays(method.timeline.setup)
+        const execution = parseDurationToDays(method.timeline.execution)
+        const analysis = parseDurationToDays(method.timeline.analysis)
         return {
           setup: acc.setup + setup,
           execution: acc.execution + execution,
@@ -234,6 +296,13 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
     { name: "UX Collective", url: "https://uxdesign.cc/" },
   ]
 
+  const handlePlanFieldChange = (field: keyof PlanFormState, value: string) => {
+    setPlanForm((prev) => ({ ...prev, [field]: value }))
+    if (planFormError) {
+      setPlanFormError("")
+    }
+  }
+
   const combinationResources = [
     {
       title: "Run UX Research in Parallel",
@@ -257,649 +326,153 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
     },
   ]
 
-  const downloadResearchPlan = async () => {
-    const selectedMethodsList = recommendations.methods.filter((_, index) => selectedMethods.has(index))
-    const totals = calculateSelectedTotals()
+  const downloadResearchPlan = async (details: PlanFormState) => {
+    let selectedMethodsList = recommendations.methods.filter((_, index) => selectedMethods.has(index))
+    if (selectedMethodsList.length === 0) {
+      selectedMethodsList = recommendations.methods.slice(0, 2)
+    }
+    const totalsSnapshot = calculateSelectedTotals()
+    const optimizedSnapshot = calculateOptimizedTimeline(selectedMethodsList)
+    const sequentialWeeks = Math.max(0, Math.ceil(totalsSnapshot.totalDays / 7))
+    const optimizedWeeks = Math.max(0, Math.ceil(optimizedSnapshot.optimized / 7))
+    const objectiveItems =
+      details.objectives
+        .split(/\n|•/)
+        .map((line) => line.trim())
+        .filter(Boolean) || []
+    const objectives = objectiveItems.length > 0 ? objectiveItems : ["Document your key outcomes before exporting."]
+    const contextText = details.context.trim() || "Add your research context before sharing this plan."
+    const selectedCategories = new Set(selectedMethodsList.map((method) => method.category))
+    const mexicanVendorsDoc = MEXICAN_VENDORS.filter((vendor) =>
+      vendor.categories.some((category) => selectedCategories.has(category)),
+    )
+
+    const headingParagraph = (text: string) =>
+      new Paragraph({
+        children: [
+          new TextRun({
+            text,
+            bold: true,
+            color: "820AD1",
+            size: 24,
+            font: "Arial",
+          }),
+        ],
+        spacing: { before: 200, after: 120 },
+      })
+
+    const bodyParagraph = (text: string) =>
+      new Paragraph({
+        children: [
+          new TextRun({
+            text,
+            font: "Arial",
+            size: 20,
+            color: "1a1a1a",
+          }),
+        ],
+        spacing: { after: 120 },
+      })
+
+    const bulletParagraph = (text: string) =>
+      new Paragraph({
+        children: [
+          new TextRun({
+            text,
+            font: "Arial",
+            size: 20,
+            color: "1a1a1a",
+          }),
+        ],
+        bullet: { level: 0 },
+        spacing: { after: 60 },
+      })
+
+    const methodologyParagraphs = selectedMethodsList.flatMap((method) => {
+      const timelineSummary = `${method.timeline.setup} setup • ${method.timeline.execution} execution • ${method.timeline.analysis} analysis`
+      return [
+        bodyParagraph(`${method.name} — ${method.description}`),
+        bulletParagraph(`When to use: ${method.whenToUse}`),
+        bulletParagraph(`Tools: ${method.tools.map((tool) => tool.name).join(", ")}`),
+        bulletParagraph(`Timeline: ${timelineSummary}`),
+        method.aiOptimization?.suggestion
+          ? bulletParagraph(`AI boost: ${method.aiOptimization.suggestion}`)
+          : null,
+        bodyParagraph(""),
+      ].filter(Boolean) as Paragraph[]
+    })
 
     const doc = new Document({
       sections: [
         {
           properties: {},
           children: [
-            // Header with Research Code
-            new Paragraph({
-              text: "RESEARCH CODE: UX_BR_MMYY_CODE LETTERS [BU/BA] [SQUAD]",
-              spacing: { after: 100 },
-              style: {
-                font: { name: "Arial", size: 20 },
-              },
-            }),
-            new Paragraph({
-              text: "Research Study Name - Research Plan",
-              heading: HeadingLevel.HEADING_1,
-              spacing: { after: 400 },
-              style: {
-                font: { name: "Arial" },
-              },
-            }),
-
-            // Metadata Table (4 columns)
-            new Table({
-              rows: [
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      children: [new Paragraph({ text: "Authors", bold: true })],
-                      width: { size: 25, type: WidthType.PERCENTAGE },
-                    }),
-                    new TableCell({
-                      children: [new Paragraph({ text: "Kickoff", bold: true })],
-                      width: { size: 25, type: WidthType.PERCENTAGE },
-                    }),
-                    new TableCell({
-                      children: [new Paragraph({ text: "Results (Estimated)", bold: true })],
-                      width: { size: 25, type: WidthType.PERCENTAGE },
-                    }),
-                    new TableCell({
-                      children: [new Paragraph({ text: "Status", bold: true })],
-                      width: { size: 25, type: WidthType.PERCENTAGE },
-                    }),
-                  ],
-                }),
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      children: [new Paragraph("@slack.alias")],
-                    }),
-                    new TableCell({
-                      children: [new Paragraph(new Date().toLocaleDateString())],
-                    }),
-                    new TableCell({
-                      children: [
-                        new Paragraph(
-                          new Date(Date.now() + totals.totalDays * 24 * 60 * 60 * 1000).toLocaleDateString(),
-                        ),
-                      ],
-                    }),
-                    new TableCell({
-                      children: [new Paragraph("Draft")],
-                    }),
-                  ],
-                }),
-              ],
-              width: { size: 100, type: WidthType.PERCENTAGE },
-              margins: {
-                top: 100,
-                bottom: 100,
-                left: 100,
-                right: 100,
-              },
-            }),
-
-            new Paragraph({ text: "", spacing: { after: 400 } }),
-
-            // Context Section
-            new Paragraph({
-              text: "Context",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 200, after: 100 },
-            }),
-            new Paragraph({
-              text: "Background context about the initiative",
-              spacing: { after: 200 },
-            }),
-
-            // KPIs Section
-            new Paragraph({
-              text: "KPIs",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 200, after: 100 },
-            }),
-            new Paragraph({
-              text: "OKR (BU, Alliance, Pack)",
-              spacing: { after: 200 },
-            }),
-
-            // Supporting Documents Section
-            new Paragraph({
-              text: "Supporting Documents",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 200, after: 100 },
-            }),
-            new Paragraph({
-              text: "Ex: Debrief Miro Board\nPrototype\nReport\nUXRR Briefing\nCalendar link of fieldwork sessions",
-              spacing: { after: 200 },
-            }),
-
-            // Past Research Initiatives
-            new Paragraph({
-              text: "Past Research Initiatives",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 200, after: 100 },
-            }),
-            new Paragraph({
-              text: "Here, add initiatives from both your BU and others. Don't forget to reach out to the UXR team",
-              spacing: { after: 200 },
-            }),
-
-            // Results Section
-            new Paragraph({
-              text: "Results",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 200, after: 100 },
-            }),
-            new Paragraph({
-              text: "Links to any artifacts produced as an output (Report, Miro, Workshop, etc)",
-              spacing: { after: 400 },
-            }),
-
-            // Main Objectives
-            new Paragraph({
-              text: "Main Objectives",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 400, after: 200 },
-            }),
-            new Paragraph({
-              text: `• ${answers.goal || "Define your research objective here"}`,
-              bullet: { level: 0 },
-            }),
-            ...selectedMethodsList.slice(0, 2).map(
-              (method) =>
-                new Paragraph({
-                  text: `• ${method.whenToUse}`,
-                  bullet: { level: 0 },
-                }),
+            headingParagraph(details.studyName || "Research Study Name"),
+            bodyParagraph(`Research Code: ${details.researchCode || "UX_BR_QTR_CODE"}`),
+            headingParagraph("Context"),
+            bodyParagraph(contextText),
+            headingParagraph("Objectives"),
+            ...objectives.map((objective) => bulletParagraph(objective)),
+            headingParagraph("Methodology"),
+            ...methodologyParagraphs,
+            headingParagraph("Timeline"),
+            bodyParagraph(`Sequential plan: ${sequentialWeeks} weeks (~${totalsSnapshot.totalDays} days).`),
+            bodyParagraph(
+              `Optimized plan: ${Math.max(0, Math.ceil(optimizedSnapshot.optimized / 7))} weeks (~${optimizedSnapshot.optimized} days).`,
             ),
-
-            new Paragraph({ text: "", spacing: { after: 200 } }),
-
-            // Secondary Objectives
-            new Paragraph({
-              text: "Secondary Objectives",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 200, after: 100 },
-            }),
-            new Paragraph({
-              text: "Identify potential quick wins that can be acted upon to mitigate current perception.",
-              spacing: { after: 200 },
-            }),
-
-            // Deprioritized Objectives
-            new Paragraph({
-              text: "Deprioritized Objectives",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 200, after: 100 },
-            }),
-            new Paragraph({
-              text: "Reinforce what topics related to the subject are not going to be explored in this exercise.",
-              spacing: { after: 400 },
-            }),
-
-            // Questions to be Answered (Table format)
-            new Paragraph({
-              text: "Questions to be Answered",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 400, after: 200 },
-            }),
-            new Table({
-              rows: [
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      children: [new Paragraph({ text: "Theme", bold: true })],
-                      width: { size: 30, type: WidthType.PERCENTAGE },
-                    }),
-                    new TableCell({
-                      children: [new Paragraph({ text: "Questions to be answered", bold: true })],
-                      width: { size: 70, type: WidthType.PERCENTAGE },
-                    }),
-                  ],
-                }),
-                ...selectedMethodsList.map(
-                  (method) =>
-                    new TableRow({
-                      children: [
-                        new TableCell({
-                          children: [new Paragraph(method.name)],
-                        }),
-                        new TableCell({
-                          children: [
-                            new Paragraph(`1. ${method.whenToUse}`),
-                            new Paragraph("2. [Add specific research question]"),
-                          ],
-                        }),
-                      ],
-                    }),
-                ),
-              ],
-              width: { size: 100, type: WidthType.PERCENTAGE },
-            }),
-
-            new Paragraph({ text: "", spacing: { after: 400 } }),
-
-            // Methodology Section
-            new Paragraph({
-              text: "Methodology",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 400, after: 200 },
-            }),
-
-            ...selectedMethodsList.flatMap((method) => [
-              new Paragraph({
-                text: method.name,
-                heading: HeadingLevel.HEADING_3,
-                spacing: { before: 200, after: 100 },
-              }),
-              new Paragraph({
-                text: `When to Use: ${method.whenToUse}`,
-                spacing: { after: 100 },
-              }),
-              new Paragraph({
-                text: `Tools: ${method.tools.map((t) => t.name).join(", ")}`,
-                spacing: { after: 100 },
-              }),
-              new Paragraph({
-                text: `Timeline: ${method.timeline.setup} (Setup) + ${method.timeline.execution} (Execution) + ${method.timeline.analysis} (Analysis) = Total ${Number.parseInt(method.timeline.setup) + Number.parseInt(method.timeline.execution) + Number.parseInt(method.timeline.analysis)} days`,
-                spacing: { after: 200 },
-              }),
-            ]),
-
-            new Paragraph({ text: "", spacing: { after: 200 } }),
-
-            // Timeline Section with Table
-            new Paragraph({
-              text: "Timeline",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 400, after: 100 },
-            }),
-            new Paragraph({
-              text: "What are the key stages, proposed dates, activities and expected outputs?",
-              spacing: { after: 200 },
-            }),
-
-            new Table({
-              rows: [
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      children: [new Paragraph({ text: "Phases", bold: true })],
-                      width: { size: 25, type: WidthType.PERCENTAGE },
-                    }),
-                    new TableCell({
-                      children: [new Paragraph({ text: "Dates", bold: true })],
-                      width: { size: 25, type: WidthType.PERCENTAGE },
-                    }),
-                    new TableCell({
-                      children: [new Paragraph({ text: "Activities & Outputs", bold: true })],
-                      width: { size: 50, type: WidthType.PERCENTAGE },
-                    }),
-                  ],
-                }),
-                ...selectedMethodsList.flatMap((method, idx) => {
-                  const startDate = new Date(Date.now() + idx * 7 * 24 * 60 * 60 * 1000)
-                  return [
-                    new TableRow({
-                      children: [
-                        new TableCell({
-                          children: [
-                            new Paragraph({ text: `Phase ${idx + 1}`, bold: true }),
-                            new Paragraph(method.name),
-                            new Paragraph(""),
-                            new Paragraph({ text: "Preparation", bold: true }),
-                          ],
-                          rowSpan: 3,
-                        }),
-                        new TableCell({
-                          children: [new Paragraph(`${startDate.toLocaleDateString()} - [DD/MM]`)],
-                        }),
-                        new TableCell({
-                          children: [
-                            new Paragraph("- Research Plan"),
-                            new Paragraph(
-                              `- ${method.tools
-                                .map((t) => t.name)
-                                .slice(0, 2)
-                                .join(", ")} Setup`,
-                            ),
-                            new Paragraph("- Sample Definition"),
-                          ],
-                        }),
-                      ],
-                    }),
-                    new TableRow({
-                      children: [
-                        new TableCell({
-                          children: [new Paragraph(`[DD/MM] - [DD/MM]`)],
-                        }),
-                        new TableCell({
-                          children: [new Paragraph(`- ${method.name} Sessions`), new Paragraph("- Data Collection")],
-                        }),
-                      ],
-                    }),
-                    new TableRow({
-                      children: [
-                        new TableCell({
-                          children: [
-                            new Paragraph("- Results Analysis"),
-                            new Paragraph("- Insights Synthesis"),
-                            new Paragraph("- Report Creation"),
-                          ],
-                        }),
-                      ],
-                    }),
-                  ]
-                }),
-              ],
-              width: { size: 100, type: WidthType.PERCENTAGE },
-            }),
-
-            new Paragraph({ text: "", spacing: { after: 400 } }),
-
-            // Phase Description
-            ...selectedMethodsList.map(
-              (method, idx) =>
-                new Paragraph({
-                  text: `Phase ${idx + 1} Description`,
-                  heading: HeadingLevel.HEADING_3,
-                  spacing: { before: 300, after: 100 },
-                }),
+            bodyParagraph(
+              `Potential time saved: ${optimizedSnapshot.savings} days by running ${optimizedSnapshot.parallelMethods.length} method(s) in parallel.`,
             ),
-            new Paragraph({
-              text: "Deliver more context for this phase, including activities description & deliverables / outputs.",
-              spacing: { after: 400 },
-            }),
-
-            // Sample Specs Table
-            new Paragraph({
-              text: "Sample Specs",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 400, after: 200 },
-            }),
-            new Table({
-              rows: [
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      children: [new Paragraph({ text: "Group", bold: true })],
-                      width: { size: 15, type: WidthType.PERCENTAGE },
-                    }),
-                    new TableCell({
-                      children: [new Paragraph({ text: "Characteristics / Filters", bold: true })],
-                      width: { size: 70, type: WidthType.PERCENTAGE },
-                    }),
-                    new TableCell({
-                      children: [new Paragraph({ text: "# of participants +bkp", bold: true })],
-                      width: { size: 15, type: WidthType.PERCENTAGE },
-                    }),
-                  ],
-                }),
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      children: [new Paragraph("Group 1")],
-                    }),
-                    new TableCell({
-                      children: [new Paragraph("Characteristics / Filters")],
-                    }),
-                    new TableCell({
-                      children: [new Paragraph("X +Y")],
-                    }),
-                  ],
-                }),
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      children: [new Paragraph("Group 2")],
-                    }),
-                    new TableCell({
-                      children: [new Paragraph("Characteristics / Filters")],
-                    }),
-                    new TableCell({
-                      children: [new Paragraph("X +Y")],
-                    }),
-                  ],
-                }),
-              ],
-              width: { size: 100, type: WidthType.PERCENTAGE },
-            }),
-
-            new Paragraph({ text: "", spacing: { after: 400 } }),
-
-            // Session & Tech Specs
-            new Paragraph({
-              text: "Session & Tech Specs",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 400, after: 200 },
-            }),
-            new Paragraph({
-              children: [new TextRun({ text: "Branded or unbranded study: ", bold: true }), new TextRun("?")],
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({ text: "Preferably handled by the internal recruitment team? ", bold: true }),
-                new TextRun("yes or no; why"),
-              ],
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({ text: "Responsible Recruiter: ", bold: true }),
-                new TextRun("Name (use @ to tag them) + handle on slack"),
-              ],
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({ text: "Interviewers: ", bold: true }),
-                new TextRun("Name (use @ to tag them) + handle on slack"),
-              ],
-            }),
-            new Paragraph({
-              children: [new TextRun({ text: "Session duration: ", bold: true }), new TextRun("XhXXmin")],
-            }),
-            new Paragraph({
-              children: [new TextRun({ text: "Incentive: ", bold: true }), new TextRun("R$XXX,XX")],
-            }),
-            new Paragraph({
-              children: [new TextRun({ text: "Max sessions/day: ", bold: true }), new TextRun("3")],
-            }),
-            new Paragraph({
-              children: [new TextRun({ text: "Break between interviews: ", bold: true }), new TextRun("XX min")],
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({ text: "Debrief: ", bold: true }),
-                new TextRun("Ex: right after interview for 30min"),
-              ],
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({ text: "Models: ", bold: true }),
-                new TextRun("Android, feature phone, iphone, etc"),
-              ],
-            }),
-            new Paragraph({
-              children: [new TextRun({ text: "Devices: ", bold: true }), new TextRun("Computer, mobile, tablet")],
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({ text: "Apps to Download: ", bold: true }),
-                new TextRun(selectedMethodsList.flatMap((m) => m.tools.map((t) => t.name)).join(", ")),
-              ],
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({ text: "Additional Criteria: ", bold: true }),
-                new TextRun(
-                  "Write here additional criteria for your recruitment such as: Connection Speed, Ignored Devices, Employment, Disabled Person, etc.",
-                ),
-              ],
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({ text: "Pre Tasks: ", bold: true }),
-                new TextRun("Are there activities that need to happen prior to the sessions?"),
-              ],
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({ text: "Best Time for Interviews: ", bold: true }),
-                new TextRun("Ex: Mon - 1pm, 4pm, 5pm / Tue - 3pm, 5pm / ..."),
-              ],
-              spacing: { after: 400 },
-            }),
-
-            // Customer Base Specs
-            new Paragraph({
-              text: "Customer Base Specs",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 400, after: 200 },
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({ text: "Responsible BA: ", bold: true }),
-                new TextRun("BA's Name (use @ to tag them) + handle on slack"),
-              ],
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({ text: "Status: ", bold: true }),
-                new TextRun("Not Requested / Requested / Delivered"),
-              ],
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({ text: "Research Tag: ", bold: true }),
-                new TextRun(
-                  "Customers in the selected base must be tagged with {QUARTER-YYYY} / USER_RESEARCH / COUNTRY / SURVEY / BU / {SQUAD} / {PROJECT}",
-                ),
-              ],
-              spacing: { after: 200 },
-            }),
-
-            new Paragraph({
-              text: "Fields to be included in the user base:",
-              bold: true,
-              spacing: { before: 200, after: 100 },
-            }),
-            new Paragraph({
-              text: "Include all information needed when the base is extracted.\n\nExample:\n- Customer_id\n- Name\n- Age\n- Gender\n- State\n- Phone\n- Email",
-              spacing: { after: 400 },
-            }),
-
-            // Moderation Guide / Survey
-            new Paragraph({
-              text: "Moderation Guide / Survey",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 400, after: 200 },
-            }),
-            new Paragraph({
-              text: "Insert your moderation guide/link or survey structure here",
-              spacing: { after: 400 },
-            }),
-
-            // Project Budget/Cost Table
-            new Paragraph({
-              text: "Project Budget/Cost",
-              heading: HeadingLevel.HEADING_2,
-              spacing: { before: 400, after: 100 },
-            }),
-            new Paragraph({
-              text: "Description of all costs with vendors, recruiting, incentives, etc.",
-              spacing: { after: 200 },
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({ text: "Project Cost Center: ", bold: true }),
-                new TextRun("Insert here the BU cost center"),
-              ],
-              spacing: { after: 200 },
-            }),
-
-            new Table({
-              rows: [
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      children: [new Paragraph({ text: "Item", bold: true })],
-                      width: { size: 20, type: WidthType.PERCENTAGE },
-                    }),
-                    new TableCell({
-                      children: [new Paragraph({ text: "Description", bold: true })],
-                      width: { size: 60, type: WidthType.PERCENTAGE },
-                    }),
-                    new TableCell({
-                      children: [new Paragraph({ text: "Cost", bold: true })],
-                      width: { size: 20, type: WidthType.PERCENTAGE },
-                    }),
-                  ],
-                }),
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      children: [new Paragraph("Recruitment")],
-                    }),
-                    new TableCell({
-                      children: [new Paragraph("Partner name, contract date, agreed on dates, etc.")],
-                    }),
-                    new TableCell({
-                      children: [new Paragraph("R$X.XXX,XX")],
-                    }),
-                  ],
-                }),
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      children: [new Paragraph("Incentives")],
-                    }),
-                    new TableCell({
-                      children: [new Paragraph("Partner name, contract date, agreed on dates, etc.")],
-                    }),
-                    new TableCell({
-                      children: [new Paragraph("R$X.XXX,XX")],
-                    }),
-                  ],
-                }),
-                new TableRow({
-                  children: [
-                    new TableCell({
-                      children: [new Paragraph({ text: "TOTAL", bold: true })],
-                    }),
-                    new TableCell({
-                      children: [new Paragraph("")],
-                    }),
-                    new TableCell({
-                      children: [
-                        new Paragraph({
-                          text: `$${totals.cost.min.toLocaleString()} - $${totals.cost.max.toLocaleString()}`,
-                          bold: true,
-                        }),
-                      ],
-                    }),
-                  ],
-                }),
-              ],
-              width: { size: 100, type: WidthType.PERCENTAGE },
-            }),
-
-            new Paragraph({ text: "", spacing: { after: 600 } }),
-
-            // Footer
+            bulletParagraph(
+              `Can run in parallel: ${
+                optimizedSnapshot.parallelMethods.length > 0
+                  ? optimizedSnapshot.parallelMethods.join(", ")
+                  : "None identified"
+              }`,
+            ),
+            bulletParagraph(
+              `Sequential focus: ${
+                optimizedSnapshot.sequentialMethods.length > 0
+                  ? optimizedSnapshot.sequentialMethods.join(", ")
+                  : "All methods can overlap"
+              }`,
+            ),
+            headingParagraph("Customer Base Specifications"),
+            bodyParagraph("Brazilian umbrella vendors ready to activate:"),
+            ...BRAZILIAN_VENDORS.map((vendor) =>
+              bulletParagraph(`${vendor.name} — ${vendor.description} • ${vendor.contact}`),
+            ),
+            ...(mexicanVendorsDoc.length > 0
+              ? [
+                  bodyParagraph("Mexican partners aligned with your selected methods:"),
+                  ...mexicanVendorsDoc.map((vendor) =>
+                    bulletParagraph(`${vendor.name} — ${vendor.description} • ${vendor.contact}`),
+                  ),
+                ]
+              : []),
+            headingParagraph("Next Steps"),
+            ...[
+              "Align squads on parallel vs. sequential execution and update the roadmap.",
+              "Confirm recruitment requests with Purple Hub or local vendors.",
+              "Schedule synthesis windows within 24–48h after each fieldwork day.",
+            ].map((item) => bulletParagraph(item)),
             new Paragraph({
               children: [
                 new TextRun({
                   text: "Generated by UX Research Co-pilot • Nubank",
                   italics: true,
                   size: 18,
+                  font: "Arial",
                 }),
               ],
               alignment: AlignmentType.CENTER,
-              spacing: { before: 600 },
+              spacing: { before: 400 },
             }),
           ],
         },
       ],
     })
 
-    // Generate and download the Word document
     const blob = await Packer.toBlob(doc)
     const url = URL.createObjectURL(blob)
     const link = document.createElement("a")
@@ -909,50 +482,24 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
     URL.revokeObjectURL(url)
   }
 
+  const handlePlanSubmit = async () => {
+    if (!planForm.context.trim() || !planForm.objectives.trim()) {
+      setPlanFormError("Please add the research context and objectives before downloading.")
+      return
+    }
+    await downloadResearchPlan(planForm)
+    setIsDownloadDialogOpen(false)
+  }
+
   const calculateOptimizedTimeline = (methods: ResearchMethod[]) => {
     const parallelMethods = methods.filter((m) => m.canRunInParallel)
     const sequentialMethods = methods.filter((m) => !m.canRunInParallel)
 
-    // Helper function to parse timeline strings to days, ensuring it handles cases where methods might not have timeline data
-    const parseToDays = (timeStr: string): number => {
-      if (!timeStr) return 0 // Handle cases where timeStr might be null or undefined
-      const cleaned = timeStr.toLowerCase().trim()
-
-      // Handle ranges like "1-2 weeks" by taking the average
-      if (cleaned.includes("-")) {
-        const parts = cleaned.split("-")
-        const first = Number.parseFloat(parts[0])
-        const secondPart = parts[1].trim()
-        const second = Number.parseFloat(secondPart)
-
-        if (!isNaN(first) && !isNaN(second)) {
-          // Ensure parsing was successful
-          if (cleaned.includes("week")) {
-            return ((first + second) / 2) * 7 // Convert weeks to days
-          } else if (cleaned.includes("day")) {
-            return (first + second) / 2
-          }
-        }
-      }
-
-      // Handle single values
-      const num = Number.parseFloat(cleaned)
-      if (!isNaN(num)) {
-        // Ensure parsing was successful
-        if (cleaned.includes("week")) {
-          return num * 7 // Convert weeks to days
-        } else if (cleaned.includes("day")) {
-          return num
-        }
-      }
-      return 0 // Return 0 if parsing fails for any reason
-    }
-
     // Sequential methods add up
     const sequentialTime = sequentialMethods.reduce((total, method) => {
-      const setup = parseToDays(method.timeline.setup)
-      const execution = parseToDays(method.timeline.execution)
-      const analysis = parseToDays(method.timeline.analysis)
+      const setup = parseDurationToDays(method.timeline.setup)
+      const execution = parseDurationToDays(method.timeline.execution)
+      const analysis = parseDurationToDays(method.timeline.analysis)
       return total + setup + execution + analysis
     }, 0)
 
@@ -960,9 +507,9 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
     const parallelTime = parallelMethods.length
       ? Math.max(
           ...parallelMethods.map((method) => {
-            const setup = parseToDays(method.timeline.setup)
-            const execution = parseToDays(method.timeline.execution)
-            const analysis = parseToDays(method.timeline.analysis)
+            const setup = parseDurationToDays(method.timeline.setup)
+            const execution = parseDurationToDays(method.timeline.execution)
+            const analysis = parseDurationToDays(method.timeline.analysis)
             return setup + execution + analysis
           }),
         )
@@ -983,10 +530,6 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
 
   const showTimelineOptimization = totals.totalDays > 30
 
-  // Filter methods into parallel and sequential groups for display
-  const parallelMethods = recommendations.methods.filter((m) => m.canRunInParallel)
-  const sequentialMethods = recommendations.methods.filter((m) => !m.canRunInParallel)
-
   const selectedMethodEntries = useMemo(
     () =>
       recommendations.methods
@@ -996,9 +539,14 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
   )
 
   const selectedMethodsList = selectedMethodEntries.map(({ method }) => method)
-
-  // Get the selected methods data for vendor contacts
-  const selectedMethodsDataForVendors = selectedMethodEntries.map(({ method }) => method)
+  const selectedCategoryList = useMemo(
+    () => selectedMethodsList.map((method) => method.category),
+    [selectedMethodsList],
+  )
+  const mexicanVendorsToShow = useMemo(() => {
+    const categorySet = new Set(selectedCategoryList)
+    return MEXICAN_VENDORS.filter((vendor) => vendor.categories.some((category) => categorySet.has(category)))
+  }, [selectedCategoryList])
 
   return (
     <div className="min-h-screen bg-background">
@@ -1019,10 +567,12 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
               <Clock className="h-6 w-6 text-purple-500" />
               <h3 className="text-lg font-semibold">Timeline</h3>
             </div>
-            <p className="text-3xl font-bold text-purple-600 mb-2">{totals.totalDays} days</p>
+            <p className="text-3xl font-bold text-purple-600 mb-2">
+              {Math.max(0, Math.ceil(totals.totalDays / 7))} weeks
+            </p>
             <p className="text-sm text-muted-foreground">
-              Setup: {totals.timeline.setup} • Run: {totals.timeline.execution} • Analysis: {totals.timeline.analysis}{" "}
-              days
+              ≈ {totals.totalDays} days • Setup: {totals.timeline.setup} • Run: {totals.timeline.execution} • Analysis:{" "}
+              {totals.timeline.analysis}
             </p>
           </Card>
 
@@ -1045,25 +595,25 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
                       <div className="flex justify-between gap-4">
                         <span className="text-muted-foreground">🇺🇸 US Dollar:</span>
                         <span className="font-medium">
-                          ${totals.cost.min.toLocaleString()} - ${totals.cost.max.toLocaleString()}
+                          {formatCurrency(totals.cost.min, "USD")} - {formatCurrency(totals.cost.max, "USD")}
                         </span>
                       </div>
                       <div className="flex justify-between gap-4">
                         <span className="text-muted-foreground">🇧🇷 Brazilian Real:</span>
                         <span className="font-medium">
-                          R$ {convertCurrency(totals.cost.min).BRL} - R$ {convertCurrency(totals.cost.max).BRL}
+                          {formatCurrency(totals.cost.min, "BRL")} - {formatCurrency(totals.cost.max, "BRL")}
                         </span>
                       </div>
                       <div className="flex justify-between gap-4">
                         <span className="text-muted-foreground">🇨🇴 Colombian Peso:</span>
                         <span className="font-medium">
-                          $ {convertCurrency(totals.cost.min).COP} - $ {convertCurrency(totals.cost.max).COP}
+                          {formatCurrency(totals.cost.min, "COP")} - {formatCurrency(totals.cost.max, "COP")}
                         </span>
                       </div>
                       <div className="flex justify-between gap-4">
                         <span className="text-muted-foreground">🇲🇽 Mexican Peso:</span>
                         <span className="font-medium">
-                          $ {convertCurrency(totals.cost.min).MXN} - $ {convertCurrency(totals.cost.max).MXN}
+                          {formatCurrency(totals.cost.min, "MXN")} - {formatCurrency(totals.cost.max, "MXN")}
                         </span>
                       </div>
                     </div>
@@ -1072,7 +622,7 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
               </TooltipProvider>
             </div>
             <p className="text-3xl font-bold text-green-600 mb-2">
-              ${totals.cost.min.toLocaleString()} - ${totals.cost.max.toLocaleString()}
+              {formatCurrency(totals.cost.min, "USD")} - {formatCurrency(totals.cost.max, "USD")}
             </p>
             <p className="text-sm text-muted-foreground">Internal tools excluded (cost $0)</p>
           </Card>
@@ -1092,11 +642,85 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
 
         {/* Download Research Plan Button */}
         <div className="flex justify-center mb-8">
-          <Button onClick={downloadResearchPlan} size="lg" className="gap-2">
+          <Button onClick={() => setIsDownloadDialogOpen(true)} size="lg" className="gap-2">
             <Download className="h-5 w-5" /> {/* Changed from DollarSign to Download */}
             Download Research Plan Template
           </Button>
         </div>
+
+        <Dialog
+          open={isDownloadDialogOpen}
+          onOpenChange={(open) => {
+            setIsDownloadDialogOpen(open)
+            if (!open) {
+              setPlanFormError("")
+            }
+          }}
+        >
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Prepare Your Research Plan</DialogTitle>
+              <DialogDescription>
+                Add the context and objectives that will appear in the downloaded document. Context and objectives are
+                required.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="grid gap-2">
+                <Label htmlFor="studyName">Study Name</Label>
+                <Input
+                  id="studyName"
+                  placeholder="e.g., Nubank Onboarding Diagnostic"
+                  value={planForm.studyName}
+                  onChange={(event) => handlePlanFieldChange("studyName", event.target.value)}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="researchCode">Research Code</Label>
+                <Input
+                  id="researchCode"
+                  placeholder="e.g., UX_BR_Q1_NAVIGATE"
+                  value={planForm.researchCode}
+                  onChange={(event) => handlePlanFieldChange("researchCode", event.target.value)}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="context">
+                  Research Context <span className="text-red-500">*</span>
+                </Label>
+                <Textarea
+                  id="context"
+                  placeholder="Summarize the business problem, squads involved, and why this research matters."
+                  value={planForm.context}
+                  onChange={(event) => handlePlanFieldChange("context", event.target.value)}
+                  rows={4}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="objectives">
+                  Research Objectives <span className="text-red-500">*</span>
+                </Label>
+                <Textarea
+                  id="objectives"
+                  placeholder={"List objectives on separate lines, e.g.\n• Validate expectations for onboarding\n• Size the impact of current blockers"}
+                  value={planForm.objectives}
+                  onChange={(event) => handlePlanFieldChange("objectives", event.target.value)}
+                  rows={4}
+                />
+              </div>
+              {planFormError && <p className="text-sm text-red-500">{planFormError}</p>}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsDownloadDialogOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handlePlanSubmit} className="gap-2">
+                <Download className="h-4 w-4" />
+                Generate .docx
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {/* Recommended Research Methods */}
         <div className="space-y-8" id="recommended-methods">
@@ -1186,79 +810,49 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
         </section>
 
         {/* Umbrella Contracts Section */}
-        {selectedMethodsDataForVendors.some((m) => m.vendors && m.vendors !== "N/A") && (
-          <Card
-            id="umbrella-contracts"
-            className="p-8 mt-12 mb-12 bg-gradient-to-br from-purple-50 to-transparent dark:from-purple-950/20"
-          >
-            <div className="flex items-center gap-3 mb-6">
-              <Building2 className="h-6 w-6 text-purple-600" />
-              <h3 className="text-2xl font-bold text-card-foreground">Umbrella Contracts</h3>
-            </div>
-            <p className="text-muted-foreground mb-6">
-              External vendors available through pre-negotiated umbrella contracts for research services.
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {(() => {
-                const vendorCompanies = [
-                  {
-                    name: "Saneli 🇧🇷",
-                    description: "Quantitative surveys, Sean Ellis Test, MaxDiff Analysis",
-                    contact: "eliane.ribeiro@saneliproc.com.br",
-                  },
-                  {
-                    name: "Offerwise 🇧🇷",
-                    description:
-                      "Customer recruitment, Quantitative surveys, Sean Ellis Test, MaxDiff Analysis, Diary Studies, Breakfast with Customers",
-                    contact: "pontes_thamires@offerwise.com",
-                  },
-                  {
-                    name: "Sensorama 🇧🇷",
-                    description: "SEQ (Single Ease Question), Moderated Usability Testing",
-                    contact: "livia@sensoramadesign.com.br",
-                  },
-                  {
-                    name: "Try 🇧🇷",
-                    description: "SEQ (Single Ease Question), Moderated Usability Testing",
-                    contact: "erivaldo.pietri@try.com.br",
-                  },
-                  {
-                    name: "Pinch 🇧🇷",
-                    description:
-                      "Qualitative research, Diary Studies, Breakfast with Customers, User Interviews, Shadowing",
-                    contact: "helen@pinch.net.br",
-                  },
-                  {
-                    name: "Folk 🇧🇷",
-                    description:
-                      "Recruitment, Qualitative research, Diary Studies, Breakfast with Customers, User Interviews, Shadowing",
-                    contact: "camila@projetofolk.com.br",
-                  },
-                  {
-                    name: "Friends & Friends 🇧🇷",
-                    description: "Qualitative research, Diary Studies, Journey Mapping, User Interviews",
-                    contact: "rr.oliverbb@hotmail.com",
-                  },
-                ]
-
-                return vendorCompanies.map((vendor, index) => (
+        <Card
+          id="umbrella-contracts"
+          className="p-8 mt-12 mb-12 bg-gradient-to-br from-purple-50 to-transparent dark:from-purple-950/20"
+        >
+          <div className="flex items-center gap-3 mb-6">
+            <Building2 className="h-6 w-6 text-purple-600" />
+            <h3 className="text-2xl font-bold text-card-foreground">Umbrella Contracts</h3>
+          </div>
+          <p className="text-muted-foreground mb-4">
+            External vendors pre-vetted by Nubank for rapid activation in Brazil and Mexico.
+          </p>
+          <h4 className="text-sm font-semibold text-purple-700 mb-2">Brazil 🇧🇷</h4>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {BRAZILIAN_VENDORS.map((vendor) => (
+              <div
+                key={vendor.name}
+                className="p-4 bg-card rounded-lg border border-purple-200 dark:border-purple-800 hover:shadow-md transition-shadow"
+              >
+                <h4 className="text-sm font-semibold text-card-foreground mb-1">{vendor.name}</h4>
+                <p className="text-xs text-muted-foreground mb-2">{vendor.description}</p>
+                <p className="text-xs text-purple-600 dark:text-purple-400 font-mono break-words">{vendor.contact}</p>
+              </div>
+            ))}
+          </div>
+          {mexicanVendorsToShow.length > 0 && (
+            <>
+              <Separator className="my-6" />
+              <h4 className="text-sm font-semibold text-purple-700 mb-2">Mexico 🇲🇽</h4>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {mexicanVendorsToShow.map((vendor) => (
                   <div
-                    key={index}
+                    key={vendor.name}
                     className="p-4 bg-card rounded-lg border border-purple-200 dark:border-purple-800 hover:shadow-md transition-shadow"
                   >
                     <h4 className="text-sm font-semibold text-card-foreground mb-1">{vendor.name}</h4>
                     <p className="text-xs text-muted-foreground mb-2">{vendor.description}</p>
-                    {vendor.contact && (
-                      <p className="text-xs text-purple-600 dark:text-purple-400 font-mono break-words">
-                        {vendor.contact}
-                      </p>
-                    )}
+                    <p className="text-xs text-purple-600 dark:text-purple-400 font-mono break-words">{vendor.contact}</p>
                   </div>
-                ))
-              })()}
-            </div>
-          </Card>
-        )}
+                ))}
+              </div>
+            </>
+          )}
+        </Card>
 
         {/* AI Resources Section */}
         <Card
@@ -1486,16 +1080,14 @@ export default function ResultsSection({ answers, onRestart }: ResultsSectionPro
             >
               Parallelization Strategy
             </Button>
-            {selectedMethodsList.some((m) => m.vendors && m.vendors !== "N/A") && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => document.getElementById("umbrella-contracts")?.scrollIntoView({ behavior: "smooth" })}
-                className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
-              >
-                Umbrella Contracts
-              </Button>
-            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => document.getElementById("umbrella-contracts")?.scrollIntoView({ behavior: "smooth" })}
+              className="bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
+            >
+              Umbrella Contracts
+            </Button>
             <Button
               variant="outline"
               size="sm"
